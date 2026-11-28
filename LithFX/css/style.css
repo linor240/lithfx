@@ -465,3 +465,13 @@ ul.notes { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.6
 .shk-env .env { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
 .shk-env .ph { stroke: var(--orange); stroke-width: 2; }
 .shk-env .lab { fill: var(--text-3); font-size: 10px; }
+
+/* musique */
+.wave { position: relative; width: 100%; margin-top: 16px; cursor: crosshair; }
+.wavecv { display: block; width: 100%; height: 130px; border-radius: 8px; background: #161619; }
+.wph { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #30d158; pointer-events: none; box-shadow: 0 0 6px rgba(48,209,88,.7); }
+.wtip { position: absolute; top: -22px; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; color: var(--text); background: #2c2c32;
+  padding: 2px 6px; border-radius: 6px; pointer-events: none; opacity: 0; white-space: nowrap; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 2px; }
+.tl .mk { position: absolute; top: 3px; width: 3px; height: 16px; margin-left: -1px; border-radius: 2px; background: #4a4a52; }
+.tl .mk.on { background: #ff453a; }

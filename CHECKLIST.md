@@ -77,6 +77,16 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.11** Les bords du calque ne se voient pas pendant la secousse (sinon augmente le dézoom).
 - [ ] **7.12** « Retirer » enlève les secousses, le calque revient à sa position.
 
+## 7 ter. Musique
+- [ ] **7.13** Après la mise à jour 3.0, relance After Effects une fois.
+- [ ] **7.14** Importe un MP3 dans la comp > onglet Musique > « Analyser » : la forme d'onde s'affiche avec le BPM.
+- [ ] **7.15** Le BPM correspond à la musique (ou à son double / sa moitié : note-le).
+- [ ] **7.16** Les DROP tombent sur les vrais drops (à 1-2 images près). Note les écarts.
+- [ ] **7.17** Clic sur la forme d'onde : l'indicateur de temps d'AE va à cet endroit.
+- [ ] **7.18** « Poser les marqueurs » : marqueurs « ♪ DROP 1 », « ♪ fort »… dans la comp. « Effacer ♪ » les retire.
+- [ ] **7.19** Si la musique ne commence pas à 0 dans la comp, les marqueurs suivent bien la musique.
+- [ ] **7.20** Placer les clips (Mesures, 1 sur 2) : chaque clip démarre sur un marqueur et s'arrête au suivant.
+
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.
 - [ ] **8.2** Panneau ancré en bas : Appliquer reste visible.

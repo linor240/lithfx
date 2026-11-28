@@ -118,7 +118,7 @@
                 if (p.propertyType === PropertyType.PROPERTY && p.numKeys > 0) { var sk = p.selectedKeys; if (sk) keys += sk.length; }
             }
         } catch (e) { }
-        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys };
+        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration };
     };
 
     // ------------------------------------------------------------------ propriétés
@@ -792,5 +792,95 @@
         });
     };
 
-    FK.version = "2.10";
+
+    // ------------------------------------------------------------------ musique : marqueurs et placement
+    var MK = "♪ ";
+    function isAudioLayer(L) {
+        try { return L.hasAudio && L.source && L.source.mainSource && L.source.mainSource.file; } catch (e) { return false; }
+    }
+    // le son à analyser : le calque audio sélectionné, sinon le premier calque audio de la comp
+    API.audioInfo = function () {
+        var c = comp(), L = null, i, s = c.selectedLayers;
+        for (i = 0; i < s.length && !L; i++) if (isAudioLayer(s[i])) L = s[i];
+        for (i = 1; i <= c.numLayers && !L; i++) if (isAudioLayer(c.layer(i)) && !c.layer(i).hasVideo) L = c.layer(i);
+        for (i = 1; i <= c.numLayers && !L; i++) if (isAudioLayer(c.layer(i))) L = c.layer(i);
+        if (!L) throw new Error("Aucun son trouvé : importe ta musique dans la comp (ou sélectionne le calque audio).");
+        var f = L.source.mainSource.file;
+        if (!f.exists) throw new Error("Fichier audio introuvable sur le disque : " + f.fsName);
+        return { path: f.fsName, name: L.name, index: L.index, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint, fps: c.frameRate };
+    };
+    API.setTime = function (a) { var c = comp(); c.time = Math.max(0, Math.min(c.duration, a.t)); return c.time; };
+    function lithMarkers(c) {
+        var mp = c.markerProperty, out = [];
+        for (var i = 1; i <= mp.numKeys; i++) {
+            var cm = mp.keyValue(i).comment;
+            if (cm.indexOf(MK) === 0) out.push({ i: i, t: mp.keyTime(i), c: cm });
+        }
+        return out;
+    }
+    API.clearMarkers = function () {
+        var c = comp();
+        return undo("Effacer les marqueurs ♪", function () {
+            var list = lithMarkers(c);
+            for (var i = list.length - 1; i >= 0; i--) c.markerProperty.removeKey(list[i].i);
+            return list.length;
+        });
+    };
+    // markers : [{t (temps comp), c (texte), l (couleur 1-16)}]
+    API.addMarkers = function (a) {
+        var c = comp();
+        return undo("Marqueurs musique", function () {
+            var old = lithMarkers(c), i;
+            for (i = old.length - 1; i >= 0; i--) c.markerProperty.removeKey(old[i].i);
+            var fr = c.frameDuration, n = 0;
+            for (i = 0; i < a.markers.length; i++) {
+                var m = a.markers[i], t = Math.round(m.t / fr) * fr;
+                if (t < 0 || t > c.duration) continue;
+                var mv = new MarkerValue(MK + m.c);
+                try { if (m.l) mv.label = m.l; } catch (e) { }
+                c.markerProperty.setValueAtTime(t, mv);
+                n++;
+            }
+            return n;
+        });
+    };
+    API.markerSummary = function () {
+        var list = lithMarkers(comp()), out = {};
+        for (var i = 0; i < list.length; i++) { var k = list[i].c.split(" ")[1] || "?"; out[k] = (out[k] || 0) + 1; }
+        return { total: list.length, byType: out };
+    };
+    // place un clip sur chaque marqueur ♪ du type choisi
+    API.placeOnMarkers = function (a) {
+        var c = comp(), layers = selection(c), fr = c.frameDuration, types = a.types || ["DROP"];
+        var list = lithMarkers(c), times = [], i;
+        for (i = 0; i < list.length; i++) {
+            var kind = list[i].c.substr(MK.length).split(" ")[0];
+            for (var j = 0; j < types.length; j++) if (kind === types[j]) { times.push(list[i].t); break; }
+        }
+        times.sort(function (x, y) { return x - y; });
+        var every = Math.max(1, a.every || 1), filtered = [];
+        var from = a.fromCTI ? c.time - fr / 2 : -1;
+        for (i = 0; i < times.length; i++) if (times[i] >= from) filtered.push(times[i]);
+        times = [];
+        for (i = 0; i < filtered.length; i += every) times.push(filtered[i]);
+        if (!times.length) throw new Error("Aucun marqueur ♪ de ce type. Pose d'abord les marqueurs (onglet Musique > Analyse).");
+        var clips = [];
+        for (i = 0; i < layers.length; i++) if (layers[i].hasVideo) clips.push(layers[i]);
+        if (!clips.length) throw new Error("Sélectionne les clips vidéo à placer.");
+        if (a.order === 0) clips.sort(function (x, y) { return x.index - y.index; });
+        return undo("Placer sur les marqueurs", function () {
+            var n = 0;
+            for (i = 0; i < clips.length && i < times.length; i++) {
+                var L = clips[i], locked = L.locked;
+                if (locked) L.locked = false;
+                L.startTime += times[i] - L.inPoint;
+                if (a.trim && i + 1 < times.length && times[i + 1] < L.outPoint) L.outPoint = times[i + 1];
+                if (locked) L.locked = true;
+                n++;
+            }
+            return { placed: n, markers: times.length, clips: clips.length };
+        });
+    };
+
+    FK.version = "3.0";
 })();

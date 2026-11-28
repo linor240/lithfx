@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.10";
+const VERSION = "3.0";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -34,6 +34,7 @@ const ICON = {
   star: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>'),
   starFill: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>',
   starLine: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>', 16),
+  music: svg('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   timeline: svg('<path d="M4 7h9M7 12h11M10 17h10"/><circle cx="16" cy="7" r="1.6"/>'),
   nul: svg('<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M5 5l14 14M19 5L5 19" opacity=".5"/>'),
   adj: svg('<rect x="4" y="9" width="16" height="10" rx="2"/><path d="M7 5h10M12 12v4M10 14h4"/>'),
@@ -75,15 +76,15 @@ const S = {
   connected: null,
   effects: null,
   fonts: undefined,
-  q: { props: "", text: "", graph: "", fx: "", presets: "", tools: "" },
-  sel: { props: "transform", text: "style", graph: "b:easy", fx: null, presets: null, tools: "adjust" },
+  q: { props: "", text: "", graph: "", fx: "", presets: "", music: "", tools: "" },
+  sel: { props: "transform", text: "style", graph: "b:easy", fx: null, presets: null, music: "analyze", tools: "adjust" },
   tf: { v: {}, dirty: {}, link: true },
   tx: { v: {}, dirty: {} },
   an: null,             // réglages de l'animation de texte affichée
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -262,6 +263,7 @@ const TABS = [
   { id: "graph", title: "Graphes", icon: ICON.curve },
   { id: "fx", title: "Effets", icon: ICON.sparkle },
   { id: "presets", title: "Presets", icon: ICON.star },
+  { id: "music", title: "Musique", icon: ICON.music },
   { id: "tools", title: "Outils", icon: ICON.timeline },
 ];
 const VIEWS = {};
@@ -1169,6 +1171,290 @@ function adjPreview() {
 }
 
 
+// ============================================================ MUSIQUE : analyse (BPM, temps, temps forts, drops)
+const MUS_TYPES = [
+  ["DROP", "Drops", "#ff453a", 1],
+  ["fort", "Temps forts", "#ff9f0a", 11],
+  ["mesure", "Mesures", "#e5e5ea", 9],
+  ["temps", "Temps", "#6f6f78", 16],
+];
+S.mus = null; // { info, dur, peaks, hop, on, eAll, eLow, bpm, beats, bars, hits, drops }
+function readAudioFile(path) {
+  // 1) Node (activé dans le manifeste)  2) lecture directe du fichier
+  try {
+    const req = window.cep_node && window.cep_node.require;
+    if (req) { const b = req("fs").readFileSync(path); return Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
+  } catch (e) { }
+  return new Promise((res, rej) => {
+    const clean = path.replace(/\\/g, "/").replace(/^\/+/, "");
+    const url = "file:///" + clean.split("/").map((p, i) => (i === 0 && /^[A-Za-z]:$/.test(p)) ? p : encodeURIComponent(p)).join("/");
+    const x = new XMLHttpRequest();
+    x.open("GET", url); x.responseType = "arraybuffer";
+    x.onload = () => (x.response && x.response.byteLength ? res(x.response) : rej(new Error("fichier audio illisible depuis le panneau (relance After Effects une fois après la mise à jour)")));
+    x.onerror = () => rej(new Error("fichier audio illisible depuis le panneau (relance After Effects une fois après la mise à jour)"));
+    x.send();
+  });
+}
+async function decodeAudio(buf) {
+  const ctx = new OfflineAudioContext(1, 1, 44100);
+  return await new Promise((res, rej) => ctx.decodeAudioData(buf, res, () => rej(new Error("format audio non lu (MP3, WAV, M4A acceptés)"))));
+}
+async function analyzeAudio(audio) {
+  const sr = audio.sampleRate, N = audio.length, chs = audio.numberOfChannels;
+  const mono = new Float32Array(N);
+  for (let c = 0; c < chs; c++) { const d = audio.getChannelData(c); for (let i = 0; i < N; i++) mono[i] += d[i] / chs; }
+  // basses (kick) : filtre passe-bas
+  const off = new OfflineAudioContext(1, N, sr), b = off.createBuffer(1, N, sr);
+  b.copyToChannel(mono, 0);
+  const src = off.createBufferSource(); src.buffer = b;
+  const lp = off.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 140;
+  src.connect(lp); lp.connect(off.destination); src.start();
+  const low = (await off.startRendering()).getChannelData(0);
+  const hop = 0.01, H = Math.round(sr * hop), F = Math.floor(N / H);
+  const eAll = new Float32Array(F), eLow = new Float32Array(F);
+  for (let f = 0; f < F; f++) {
+    let a = 0, l = 0; const s0 = f * H;
+    for (let i = s0; i < s0 + H; i++) { a += mono[i] * mono[i]; l += low[i] * low[i]; }
+    eAll[f] = Math.sqrt(a / H); eLow[f] = Math.sqrt(l / H);
+  }
+  // force d'attaque (onset) : montée d'énergie, surtout dans les basses
+  const on = new Float32Array(F);
+  for (let f = 1; f < F; f++) {
+    const dl = Math.log(eLow[f] + 1e-4) - Math.log(eLow[f - 1] + 1e-4), da = Math.log(eAll[f] + 1e-4) - Math.log(eAll[f - 1] + 1e-4);
+    on[f] = Math.max(0, dl) + 0.5 * Math.max(0, da);
+  }
+  // puissance des impacts : montée d'énergie absolue (un gros kick sur une basse continue reste un gros impact)
+  const flux = new Float32Array(F);
+  for (let f = 1; f < F; f++) flux[f] = Math.max(0, eLow[f] - eLow[f - 1]) + 0.3 * Math.max(0, eAll[f] - eAll[f - 1]);
+  // tempo : autocorrélation (60–200 BPM) pondérée par un a priori centré sur ~130 BPM (tempos courants des edits)
+  // + harmonique : un vrai tempo se répète aussi à 2× son intervalle
+  let best = 0, bestLag = 46;
+  const ac = (lag) => { let r = 0; for (let i = 0; i + lag < F; i++) r += on[i] * on[i + lag]; return r; };
+  const acs = {};
+  for (let lag = 28; lag <= 200; lag++) acs[lag] = ac(lag);
+  for (let lag = 30; lag <= 100; lag++) {
+    const bpmL = 60 / (lag * hop), prior = Math.exp(-0.5 * Math.pow(Math.log2(bpmL / 130) / 0.55, 2));
+    const sc = (acs[lag] + 0.5 * (acs[lag * 2] || 0)) * prior;
+    if (sc > best) { best = sc; bestLag = lag; }
+  }
+  best = acs[bestLag];
+  const y0 = acs[bestLag - 1] || best, y2 = acs[bestLag + 1] || best, den = y0 - 2 * best + y2;
+  const lag = bestLag + (den ? 0.5 * (y0 - y2) / den : 0);
+  let bpm = 60 / (lag * hop); // affiné plus bas
+  // grille : tempo affiné au centième + phase qui tombe le plus sur les attaques
+  const pk = (x) => { const k = Math.round(x); return Math.max(on[k - 1] || 0, on[k] || 0, on[k + 1] || 0); };
+  let bestPh = 0, bestSc = -1, bestL = lag;
+  for (let L = lag * 0.985; L <= lag * 1.015; L += 0.02) {
+    for (let ph = 0; ph < L; ph += 0.5) {
+      let sc = 0;
+      for (let x = ph; x < F; x += L) sc += pk(x);
+      if (sc > bestSc) { bestSc = sc; bestPh = ph; bestL = L; }
+    }
+  }
+  bpm = 60 / (bestL * hop);
+  // chaque temps est recalé sur l'attaque réelle la plus proche (±40 ms) pour suivre les petites variations
+  let maxOnAll = 1e-6; for (let f = 0; f < F; f++) if (on[f] > maxOnAll) maxOnAll = on[f];
+  const beats = [];
+  for (let x = bestPh; x < F; x += bestL) {
+    const k = Math.round(x); let bf = k, bv = on[k] || 0;
+    for (let f = k - 4; f <= k + 4; f++) if ((on[f] || 0) > bv) { bv = on[f]; bf = f; }
+    beats.push((bv > maxOnAll * 0.15 ? bf : x) * hop);
+  }
+  // 1er temps de mesure : la phase (sur 4) la plus chargée en basses
+  let bestBar = 0, bestBarSc = -1;
+  for (let k = 0; k < 4; k++) { let sc = 0; for (let i = k; i < beats.length; i += 4) sc += eLow[Math.round(beats[i] / hop)] || 0; if (sc > bestBarSc) { bestBarSc = sc; bestBar = k; } }
+  const bars = beats.filter((_, i) => i % 4 === bestBar);
+  // forme d'onde
+  const COLS = 1600, peaks = new Float32Array(COLS);
+  const per = Math.floor(N / COLS);
+  for (let c = 0; c < COLS; c++) { let m = 0; for (let i = c * per; i < (c + 1) * per; i += 8) { const v = Math.abs(mono[i]); if (v > m) m = v; } peaks[c] = m; }
+  return { dur: N / sr, hop, on, flux, eAll, eLow, bpm: Math.round(bpm * 10) / 10, beats, bars, peaks };
+}
+// temps forts et drops selon la sensibilité (sans réanalyser)
+function detectEvents(m, sens) {
+  const { on, eAll, eLow, hop } = m, F = on.length; // on : attaques (relatif), flux : puissance
+  // temps forts : les impacts les plus puissants (pics de montée d'énergie absolue)
+  const { flux } = m, hits = [];
+  let maxF = 1e-9; for (let f = 0; f < F; f++) if (flux[f] > maxF) maxF = flux[f];
+  const minS = 0.42 - sens * 0.035;
+  let last = -1e9;
+  for (let f = 3; f < F - 3; f++) {
+    const v = flux[f];
+    if (v < minS * maxF || (f - last) * hop < 0.14) continue;
+    let isPeak = true; for (let g = f - 3; g <= f + 3; g++) if (flux[g] > v) { isPeak = false; break; }
+    if (isPeak) { hits.push({ t: f * hop, s: v / maxF }); last = f; }
+  }
+  // drops : juste après l'instant, les basses (et le volume) sont nettement plus forts que juste avant,
+  // et la suite fait partie des passages les plus forts du morceau
+  const db = (x) => 20 * Math.log10(x + 1e-5);
+  const cum = (e) => { const c = new Float64Array(F + 1); for (let f = 0; f < F; f++) c[f + 1] = c[f] + db(e[f]); return c; };
+  const cL = cum(eLow), cA = cum(eAll), G = Math.round(2 / hop);
+  const mean = (c, a0, b0) => (c[b0] - c[a0]) / Math.max(1, b0 - a0);
+  const lowDb = Array.from(eLow, db).sort((x, y) => x - y), loudGate = lowDb[Math.floor(lowDb.length * 0.55)];
+  const score = new Float32Array(F);
+  for (let f = G; f < F - G; f++) {
+    const post = mean(cL, f, f + G);
+    if (post < loudGate) continue;
+    score[f] = (post - mean(cL, f - G, f)) + 0.5 * (mean(cA, f, f + G) - mean(cA, f - G, f));
+  }
+  const thr = 9.5 - sens * 0.6, cand = [];
+  for (let f = G; f < F - G; f++) if (score[f] > thr && score[f] >= score[f - 1] && score[f] >= score[f + 1]) cand.push({ f, s: score[f] });
+  cand.sort((a, b) => b.s - a.s);
+  const picked = [];
+  for (const c of cand) { if (picked.some((d) => Math.abs(d.f - c.f) * hop < 6)) continue; picked.push(c); if (picked.length >= 8) break; }
+  // moment exact : la plus forte attaque de basse à ±0,4 s, puis calage sur le temps le plus proche
+  const R = Math.round(0.4 / hop);
+  const dropT = picked.map((c) => {
+    let bf = c.f, bv = -1;
+    for (let f = Math.max(1, c.f - R); f < Math.min(F, c.f + R); f++) { const v = Math.log(eLow[f] + 1e-4) - Math.log(eLow[f - 1] + 1e-4); if (v > bv) { bv = v; bf = f; } }
+    let t = bf * hop, bt = t, bd = 0.03;
+    for (const b of m.beats) if (Math.abs(b - t) < bd) { bd = Math.abs(b - t); bt = b; }
+    return bt;
+  }).sort((a, b) => a - b);
+  return { hits, drops: dropT };
+}
+function musEvents() {
+  const m = S.mus; if (!m) return null;
+  const sens = tool("musSens");
+  if (!m.ev || m.ev.sens !== sens) m.ev = Object.assign(detectEvents(m, sens), { sens });
+  return m.ev;
+}
+function audioToComp(t) { const i = S.mus.info; return i.start + t * (i.stretch / 100); }
+function compToAudio(t) { const i = S.mus.info; return (t - i.start) / (i.stretch / 100); }
+function musMarkerList() {
+  const m = S.mus, ev = musEvents(), on = (k) => !!tool("mus_" + k), info = m.info, out = [];
+  const inRange = (t) => { const ct = audioToComp(t); return ct >= info.inPoint - 0.001 && ct <= info.outPoint + 0.001; };
+  if (on("DROP")) ev.drops.forEach((t, i) => inRange(t) && out.push({ t: audioToComp(t), c: `DROP ${i + 1}`, l: 1 }));
+  if (on("fort")) ev.hits.forEach((x) => inRange(x.t) && !ev.drops.some((d) => Math.abs(d - x.t) < 0.1) && out.push({ t: audioToComp(x.t), c: "fort", l: 11 }));
+  if (on("mesure")) m.bars.forEach((t, i) => inRange(t) && out.push({ t: audioToComp(t), c: `mesure ${i + 1}`, l: 9 }));
+  if (on("temps")) m.beats.forEach((t) => inRange(t) && !m.bars.includes(t) && out.push({ t: audioToComp(t), c: "temps", l: 16 }));
+  return out;
+}
+async function runAnalysis() {
+  S.musBusy = "Lecture du son…"; render();
+  try {
+    const info = await call("audioInfo");
+    const buf = await readAudioFile(info.path);
+    S.musBusy = "Analyse du rythme…"; renderMain();
+    await sleep(30);
+    const audio = await decodeAudio(buf);
+    const m = await analyzeAudio(audio);
+    m.info = info;
+    S.mus = m; S.musBusy = null;
+    render();
+    const ev = musEvents();
+    toast(`${info.name} : ${m.bpm} BPM · ${plural(ev.drops.length, "drop")} · ${ev.hits.length} temps forts`);
+  } catch (e) { S.musBusy = null; render(); toast(e.message, true); }
+}
+function drawWave(cv) {
+  const m = S.mus, ctx = cv.getContext("2d"), W = cv.width, H = cv.height, dpr = cv._dpr || 1;
+  ctx.clearRect(0, 0, W, H);
+  const mid = H * 0.55, amp = H * 0.4, n = m.peaks.length;
+  ctx.fillStyle = "#3b4a63";
+  for (let x = 0; x < W; x++) { const p = m.peaks[Math.floor(x / W * n)] || 0, hgt = Math.max(1, p * amp); ctx.fillRect(x, mid - hgt, 1, hgt * 2); }
+  const X = (t) => (t / m.dur) * W, ev = musEvents();
+  const line = (t, col, top, w) => { ctx.fillStyle = col; ctx.fillRect(Math.round(X(t)), top, w * dpr, H - top); };
+  if (tool("mus_temps")) m.beats.forEach((t) => line(t, "rgba(140,140,150,.35)", H * 0.78, 1));
+  if (tool("mus_mesure")) m.bars.forEach((t) => line(t, "rgba(230,230,235,.55)", H * 0.62, 1));
+  if (tool("mus_fort")) ev.hits.forEach((x) => line(x.t, `rgba(255,159,10,${0.35 + 0.65 * Math.min(1, x.s * 1.5)})`, H * (0.45 - 0.25 * Math.min(1, x.s)), 1));
+  if (tool("mus_DROP")) ev.drops.forEach((t, i) => {
+    line(t, "#ff453a", 14 * dpr, 2);
+    ctx.fillStyle = "#ff453a"; ctx.font = `700 ${10 * dpr}px -apple-system, Segoe UI, sans-serif`;
+    ctx.fillText(`DROP ${i + 1}`, Math.min(W - 44 * dpr, X(t) + 4 * dpr), 11 * dpr);
+  });
+}
+function musPreview() {
+  const m = S.mus;
+  if (!m) return [h("div", { class: "empty" }, S.musBusy || "Importe ta musique dans la comp, puis « Analyser ».\nLithFX trouve le BPM, les temps, les temps forts et les drops.")];
+  const wrap = h("div", { class: "wave" });
+  const cv = h("canvas", { class: "wavecv" }), ph = h("div", { class: "wph" }), tipEl = h("div", { class: "wtip" });
+  wrap.append(cv, ph, tipEl);
+  const fit = () => { const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth || 600; cv._dpr = dpr; cv.width = Math.round(w * dpr); cv.height = Math.round(130 * dpr); cv.style.height = "130px"; drawWave(cv); };
+  requestAnimationFrame(fit);
+  const tAt = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * m.dur; };
+  cv.addEventListener("mousemove", (e) => {
+    const t = tAt(e), ct = audioToComp(t);
+    const fps = m.info.fps || 25, fr = Math.round(ct * fps), sec = Math.floor(fr / fps), ff = fr % fps;
+    tipEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}:${String(ff).padStart(2, "0")}`;
+    tipEl.style.left = (e.clientX - cv.getBoundingClientRect().left) + "px"; tipEl.style.opacity = 1;
+  });
+  cv.addEventListener("mouseleave", () => { tipEl.style.opacity = 0; });
+  cv.addEventListener("click", (e) => {
+    let t = tAt(e);
+    const ev = musEvents(), near = [].concat(ev.drops, ev.hits.map((x) => x.t), m.bars);
+    let best = t, bd = m.dur * 0.006; near.forEach((x) => { if (Math.abs(x - t) < bd) { bd = Math.abs(x - t); best = x; } });
+    call("setTime", { t: audioToComp(best) }).then((ct) => { S.status.time = ct; }).catch((er) => toast(er.message, true));
+  });
+  loop(() => {
+    const ct = S.status.time;
+    if (ct === undefined || !S.mus) { ph.style.opacity = 0; return; }
+    const at = compToAudio(ct); ph.style.opacity = at >= 0 && at <= m.dur ? 1 : 0;
+    ph.style.left = (at / m.dur * 100) + "%";
+  });
+  const ev = musEvents();
+  return [h("span", { class: "chip" }, `${m.info.name} · ${m.bpm} BPM · ${plural(ev.drops.length, "drop")} · ${ev.hits.length} temps forts`), wrap];
+}
+function musAnalyzeView() {
+  const m = S.mus;
+  const legend = MUS_TYPES.map(([k, lab, col]) => row(h("span", { class: "label" }, h("span", { class: "lg", style: { background: col } }), lab,
+    m ? h("span", { class: "hint" }, k === "DROP" ? `${musEvents().drops.length}` : k === "fort" ? `${musEvents().hits.length}` : k === "mesure" ? `${m.bars.length}` : `${m.beats.length}`) : null),
+    sw(!!tool("mus_" + k), (v) => { setTool("mus_" + k, v); render(); })));
+  const count = m ? musMarkerList().length : 0;
+  return {
+    title: m ? "Analyse de la musique" : "Musique",
+    head: m ? [h("button", { class: "pill", onclick: runAnalysis, "data-tip": "Réanalyser le son de la comp" }, lbl("Réanalyser", "↻")),
+               h("button", { class: "pill", onclick: () => run(call("clearMarkers"), (n) => n ? `${plural(n, "marqueur")} ♪ effacé${n > 1 ? "s" : ""}` : "Aucun marqueur ♪ dans la comp").catch(() => {}), "data-tip": "Efface les marqueurs ♪ de la comp" }, lbl("Effacer ♪", "✕"))] : null,
+    previewKey: JSON.stringify(["mus", !!m, m && m.info.path, tool("musSens"), MUS_TYPES.map(([k]) => tool("mus_" + k)), S.musBusy]),
+    keepPreview: true,
+    preview: musPreview,
+    body: [
+      card(...legend, slider({ label: "Sensibilité (temps forts / drops)", min: 1, max: 10, step: 1, get: () => tool("musSens"), set: (n) => setTool("musSens", Math.round(n)) })),
+      h("div", { class: "hint" }, "Clique sur la forme d'onde pour placer l'indicateur de temps d'After Effects (il se cale sur le repère le plus proche). Les marqueurs posés dans la comp commencent par ♪ : « ♪ DROP 1 », « ♪ fort »… Ensuite, « Placer les clips » met un clip sur chaque marqueur."),
+    ],
+    primary: m ? { label: `Poser ${plural(count, "marqueur")}`, disabled: !count, run: () => run(call("addMarkers", { markers: musMarkerList() }), (n) => `${plural(n, "marqueur")} ♪ posé${n > 1 ? "s" : ""} dans la comp`).catch(() => {}) }
+      : { label: S.musBusy ? "Analyse…" : "Analyser la musique", disabled: !!S.musBusy || !S.status.comp, run: runAnalysis },
+  };
+}
+function musPlaceView() {
+  const types = tool("musPlaceTypes");
+  return {
+    title: "Placer les clips",
+    previewKey: JSON.stringify(["place", types, tool("musEvery"), tool("musTrim")]),
+    preview: () => {
+      const tl = h("div", { class: "tl" }), every = tool("musEvery"), ticks = [6, 18, 30, 44, 58, 70, 84];
+      const lane = h("div", { class: "lane" }, h("span", { class: "lname" }, "Marqueurs"), h("div", { class: "track2" }, ticks.map((x, i) => h("span", { class: "mk" + (i % every === 0 ? " on" : ""), style: { left: x + "%" } }))));
+      tl.append(lane);
+      const used = ticks.filter((_, i) => i % every === 0);
+      used.slice(0, 4).forEach((x, i) => {
+        const end = tool("musTrim") ? (used[i + 1] || 100) : Math.min(100, x + 22);
+        tl.append(h("div", { class: "lane" }, h("span", { class: "lname" }, `Clip ${i + 1}`), h("div", { class: "track2" }, h("div", { class: "bar" + (i === 0 ? " blue" : ""), style: { left: x + "%", width: (end - x) + "%" } }, `Clip ${i + 1}`))));
+      });
+      tl.append(h("div", { class: "ruler" }));
+      return [h("span", { class: "chip" }, "Aperçu"), tl];
+    },
+    body: [card(
+      row(h("span", { class: "label" }, "Sur les marqueurs"), seg([["DROP", "Drops"], ["fort", "Temps forts"], ["mesure", "Mesures"], ["temps", "Temps"]], types, (v) => { setTool("musPlaceTypes", v); render(); })),
+      slider({ label: "Un clip tous les", min: 1, max: 8, step: 1, unit: "marq.", get: () => tool("musEvery"), set: (n) => setTool("musEvery", Math.round(n)) }),
+      row(h("span", { class: "label" }, "Couper au marqueur suivant"), sw(!!tool("musTrim"), (v) => setTool("musTrim", v))),
+      row(h("span", { class: "label" }, "Ordre des clips"), seg([[0, "Pile (haut → bas)"], [1, "Sélection"]], tool("musOrder"), (v) => setTool("musOrder", v))),
+      row(h("span", { class: "label" }, "À partir de l'indicateur de temps"), sw(!!tool("musFromCTI"), (v) => setTool("musFromCTI", v)))),
+      h("div", { class: "hint" }, "Sélectionne tes clips (pas la musique) dans l'ordre voulu. Chaque clip démarre pile sur un marqueur ♪ et s'arrête au suivant. Astuce : « Mesures » + un clip toutes les 1 ou 2 mesures donne un montage calé sur le rythme ; « Drops » pour les plans forts.")],
+    primary: { label: "Placer les clips", disabled: !S.status.sel, run: () => run(call("placeOnMarkers", { types: [tool("musPlaceTypes")], every: tool("musEvery"), trim: !!tool("musTrim"), order: tool("musOrder"), fromCTI: !!tool("musFromCTI") }),
+      (r) => `${plural(r.placed, "clip")} placé${r.placed > 1 ? "s" : ""} sur les marqueurs` + (r.clips > r.markers ? ` (${r.clips - r.markers} sans marqueur)` : "")).catch(() => {}) },
+  };
+}
+VIEWS.music = {
+  head: "Musique",
+  count: () => 2,
+  search: false,
+  list() {
+    return [group("Musique"),
+      item({ t: "Analyse et marqueurs", s: S.mus ? `${S.mus.bpm} BPM · ${plural(musEvents().drops.length, "drop")}` : "Drops, temps forts, BPM", on: S.sel.music === "analyze", onclick: () => { S.sel.music = "analyze"; render(); } }),
+      item({ t: "Placer les clips", s: "Un clip par marqueur, coupé au suivant", on: S.sel.music === "place", onclick: () => { S.sel.music = "place"; render(); } })];
+  },
+  main() { return S.sel.music === "place" ? musPlaceView() : musAnalyzeView(); },
+};
+
 // ============================================================ mises à jour (GitHub)
 const UPD_BRANCH = "main", UPD_DIR = "LithFX", DEFAULT_REPO = "linor240/lithfx";
 const updRepo = () => (set().updateRepo || DEFAULT_REPO).trim();
@@ -1300,6 +1586,7 @@ const TOUR = [
   [ICON.curve, "Graphes", "Courbes de vitesse à appliquer sur tes images clés"],
   [ICON.sparkle, "Effets", "Recherche instantanée dans tous les effets, ★ pour les favoris"],
   [ICON.star, "Presets", "Tous tes favoris : effets, .ffx, styles, animations, courbes"],
+  [ICON.music, "Musique", "Trouve les drops et temps forts, pose les marqueurs, place tes clips dessus"],
   [ICON.timeline, "Outils", "Calque d'effets ou nul calé sur le calque, enchaîner les clips"],
 ];
 async function checkSetup() {
@@ -1333,7 +1620,7 @@ async function showOnboarding(step) {
     let body;
     if (cur === 0) {
       body = [h("h2", null, "Bienvenue dans LithFX"),
-        h("p", null, "Tout passe par les 6 onglets en haut. Sélectionne tes calques dans After Effects, règle, puis « Appliquer » (en bas à droite)."),
+        h("p", null, "Tout passe par les onglets en haut. Sélectionne tes calques dans After Effects, règle, puis « Appliquer » (en bas à droite)."),
         h("div", { class: "tour" }, TOUR.map(([ic, t, d]) => h("div", { class: "tour-i" }, h("span", { class: "tour-ic", html: ic }), h("div", null, h("b", null, t), h("span", null, d))))),
         h("p", { class: "small" }, "Les 3 boutons ronds en haut à droite : calque d'effets / nul, enchaîner les clips, et Recharger (qui installe aussi les mises à jour).")];
     } else {

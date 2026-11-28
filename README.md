@@ -2,7 +2,8 @@
 
 Panneau d'outils pour **After Effects** (2021 et plus récent, Windows et Mac) : propriétés,
 recherche d'effets, styles et **animations de texte**, **courbes de vitesse**, presets,
-calque d'effets ou nul calé sur la durée d'un calque, **enchaînement de clips**.
+calque d'effets ou nul calé sur la durée d'un calque, **enchaînement de clips**, **shake**,
+et **analyse musicale** (BPM, temps forts, drops) avec placement automatique des clips sur le rythme.
 
 ## ⬇️ Télécharger
 

@@ -1,4 +1,4 @@
-﻿LithFX 2.3 — panneau pour After Effects (Windows)
+﻿LithFX 2.4 — panneau pour After Effects (Windows)
 ==================================================
 
 INSTALLATION (une seule fois)

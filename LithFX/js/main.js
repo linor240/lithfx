@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.3";
+const VERSION = "2.4";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -174,6 +174,8 @@ function sw(value, onChange) {
   return b;
 }
 function label(text, isDirty) { return h("span", { class: "label" + (isDirty ? " dirty" : "") }, h("span", { class: "mod" }), text); }
+// libellé long / court (le court s'affiche quand le panneau est étroit)
+function lbl(long, short) { return [h("span", { class: "l-long" }, long), short ? h("span", { class: "l-short" }, short) : null]; }
 function card(...kids) { return h("div", { class: "card" }, ...kids); }
 function row(...kids) { return h("div", { class: "row" }, ...kids); }
 function match(text, q) {
@@ -189,11 +191,36 @@ function item({ t, s: sub, on, action, compact, endIcon, endClass, endTip, keep,
     if (onEnd) end.addEventListener("click", (e) => { e.stopPropagation(); onEnd(); });
     el.append(end);
   }
-  if (onclick) el.addEventListener("click", (e) => onclick(e, el));
+  if (onclick) el.addEventListener("click", (e) => { onclick(e, el); if (!action) openDrawer(false); });
   if (ondblclick) el.addEventListener("dblclick", ondblclick);
   return el;
 }
 const group = (t) => h("div", { class: "group" }, t);
+
+
+// ============================================================ mise en page adaptative
+// compact : panneau étroit → la liste devient un menu déroulant (tiroir)
+// short   : panneau bas    → sliders sur une ligne, aperçu réduit, barre d'état fondue
+// tiny    : très bas       → aperçu et aides masqués
+// two     : panneau large  → aperçu à gauche, réglages à droite
+function applyLayout() {
+  const w = window.innerWidth, hgt = window.innerHeight, root = document.documentElement;
+  const compact = w < 640;
+  const side = compact ? 0 : Math.min(340, Math.max(210, w * 0.34));
+  const two = !compact && (w - side) >= 720 && (hgt < 760 || w >= 1150);
+  root.classList.toggle("compact", compact);
+  root.classList.toggle("short", hgt < 640);
+  root.classList.toggle("tiny", hgt < 430);
+  root.classList.toggle("two", two);
+  if (!compact) root.classList.remove("drawer");
+}
+function openDrawer(open) {
+  const root = document.documentElement;
+  if (!root.classList.contains("compact")) return;
+  root.classList.toggle("drawer", open === undefined ? !root.classList.contains("drawer") : open);
+  if (root.classList.contains("drawer")) { const sel = $("#sideList .item.on"); if (sel) sel.scrollIntoView({ block: "center" }); }
+}
+window.addEventListener("resize", () => { applyLayout(); fitPreview(); });
 
 // échelle comp → aperçu (pour que la taille du texte soit proportionnelle)
 let pvScale = 0.4;
@@ -275,7 +302,7 @@ VIEWS.props = {
     };
     return {
       title: "Transformation",
-      head: [h("button", { class: "pill", onclick: readTransform }, "Lire le calque"),
+      head: [h("button", { class: "pill", onclick: readTransform, "data-tip": "Lire les valeurs du calque sélectionné" }, lbl("Lire le calque", "Lire")),
              h("button", { class: "pill", onclick: () => { S.tf.v = {}; S.tf.dirty = {}; render(); } }, "Vider")],
       previewKey: JSON.stringify([v, S.status.w, S.status.h]),
       preview: transformPreview,
@@ -545,7 +572,7 @@ function styleView() {
   const leadAuto = v.leading === "auto";
   return {
     title: preset ? preset.name : "Style de texte",
-    head: [h("button", { class: "pill", onclick: readText }, "Lire le calque"),
+    head: [h("button", { class: "pill", onclick: readText, "data-tip": "Lire le style du calque sélectionné" }, lbl("Lire le calque", "Lire")),
            h("button", { class: "pill", onclick: () => { S.tx.v = {}; S.tx.dirty = {}; S.sel.text = "style"; render(); } }, "Vider")],
     top: contentCard(),
     previewKey: JSON.stringify([v, S.status.w, S.status.txt]),
@@ -566,8 +593,8 @@ function styleView() {
         slider({ label: "Épaisseur du contour", min: 0, max: 40, step: 0.5, unit: "px", get: () => v.strokeWidth, set: (n) => setK("strokeWidth", n), dirty: () => d.strokeWidth })),
     ],
     secondary: [
-      h("button", { class: "btn ghost", onclick: newTextLayer, "data-tip": "Crée un calque texte avec ce style" }, "Nouveau"),
-      h("button", { class: "btn ghost", onclick: saveTextPreset, "data-tip": "Enregistrer dans « Mes styles »" }, "★ Enregistrer"),
+      h("button", { class: "btn ghost", onclick: newTextLayer, "data-tip": "Crée un calque texte avec ce style" }, lbl("Nouveau", "+")),
+      h("button", { class: "btn ghost", onclick: saveTextPreset, "data-tip": "Enregistrer dans « Mes styles »" }, lbl("★ Enregistrer", "★")),
     ],
     primary: { label: nDirty ? `Appliquer · ${nDirty}` : "Appliquer", disabled: !nDirty || !S.status.text, run: applyText },
   };
@@ -580,7 +607,7 @@ function animView() {
   const spec = buildSpec(an, mine ? mine.name : d.t);
   return {
     title: mine ? mine.name : d.t,
-    head: [h("button", { class: "pill", onclick: () => { replayToken++; current.previewKey = null; live(); } }, "Rejouer ", h("span", { html: ICON.replay })),
+    head: [h("button", { class: "pill", onclick: () => { replayToken++; current.previewKey = null; live(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay })),
            h("button", { class: "pill", onclick: removeAnims, "data-tip": "Supprime les animateurs LithFX des calques sélectionnés" }, "Retirer")],
     previewKey: JSON.stringify([an, S.tx.v, S.status.w, S.status.txt]),
     preview: () => [h("span", { class: "chip" }, d.s), animPreview(spec, previewText())],
@@ -598,7 +625,7 @@ function animView() {
         ? "L'animation démarre au point d'entrée du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."
         : "L'animation se termine au point de sortie du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."),
     ],
-    secondary: [h("button", { class: "btn ghost", onclick: saveAnimPreset, "data-tip": "Enregistrer dans « Mes animations »" }, "★ Enregistrer")],
+    secondary: [h("button", { class: "btn ghost", onclick: saveAnimPreset, "data-tip": "Enregistrer dans « Mes animations »" }, lbl("★ Enregistrer", "★"))],
     primary: { label: "Appliquer", disabled: !S.status.text, run: applyAnim },
   };
 }
@@ -722,14 +749,14 @@ VIEWS.graph = {
     curveCss = cssLine;
     return {
       title: cur ? cur.name + (edited ? " (modifiée)" : "") : "Courbe",
-      head: [h("button", { class: "pill", onclick: readCurve, "data-tip": "Récupère la courbe entre 2 clés sélectionnées" }, "Lire les clés"),
-             h("button", { class: "pill", onclick: () => { curveT0 = performance.now(); } }, "Rejouer ", h("span", { html: ICON.replay }))],
+      head: [h("button", { class: "pill", onclick: readCurve, "data-tip": "Récupère la courbe entre 2 clés sélectionnées" }, lbl("Lire les clés", "Lire")),
+             h("button", { class: "pill", onclick: () => { curveT0 = performance.now(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay }))],
       previewKey: "curve",
       keepPreview: true,
       preview: curvePreview,
       body: [card(row(label("Valeurs"), h("div", { class: "xy wrap" }, fields)), row(h("span", { class: "label" }, "CSS"), cssLine)),
         h("div", { class: "hint" }, "Fais glisser les deux poignées. Sélectionne au moins 2 images clés dans la timeline, puis « Appliquer » : la courbe s'applique entre chaque paire de clés sélectionnées (comme la vitesse dans l'éditeur de graphes).")],
-      secondary: [h("button", { class: "btn ghost", onclick: saveCurve, "data-tip": "Enregistrer dans « Mes courbes »" }, "★ Enregistrer")],
+      secondary: [h("button", { class: "btn ghost", onclick: saveCurve, "data-tip": "Enregistrer dans « Mes courbes »" }, lbl("★ Enregistrer", "★"))],
       primary: { label: S.status.keys ? `Appliquer · ${plural(S.status.keys, "clé")}` : "Appliquer aux clés", disabled: S.status.keys < 1, run: () => applyCurve(S.cv.bez) },
     };
   },
@@ -854,7 +881,7 @@ VIEWS.fx = {
     const fav = isFavEffect(e.m) >= 0;
     return {
       title: e.n,
-      head: [h("button", { class: "pill", onclick: () => toggleFavEffect(e) }, fav ? "★ Retirer des favoris" : "☆ Ajouter aux favoris")],
+      head: [h("button", { class: "pill", onclick: () => toggleFavEffect(e), "data-tip": fav ? "Retirer des favoris" : "Ajouter aux favoris" }, fav ? lbl("★ Retirer des favoris", "★") : lbl("☆ Ajouter aux favoris", "☆"))],
       previewKey: e.m,
       preview: () => [h("span", { class: "chip" }, e.c), h("div", { class: "big" }, e.n)],
       body: [card(h("dl", { class: "info" }, h("dt", null, "Catégorie"), h("dd", null, e.c), h("dt", null, "Nom interne"), h("dd", null, e.m)))],
@@ -924,8 +951,8 @@ VIEWS.presets = {
       head: [
         h("button", { class: "pill", onclick: () => move(-1), "data-tip": "Monter" }, "↑"),
         h("button", { class: "pill", onclick: () => move(1), "data-tip": "Descendre" }, "↓"),
-        h("button", { class: "pill", onclick: async () => { const n = await modal({ title: "Renommer", input: p.name, okLabel: "Renommer" }); if (n && n.trim()) { p.name = n.trim(); persist(); render(); } } }, "Renommer"),
-        h("button", { class: "pill danger", onclick: async () => { if (await modal({ title: "Supprimer ce preset ?", text: p.type === "ffx" ? "Le fichier .ffx reste sur ton disque." : `« ${p.name} » sera retiré.`, okLabel: "Supprimer", danger: true })) { S.data.presets.splice(i, 1); S.sel.presets = null; persist(); render(); } } }, "Supprimer"),
+        h("button", { class: "pill", onclick: async () => { const n = await modal({ title: "Renommer", input: p.name, okLabel: "Renommer" }); if (n && n.trim()) { p.name = n.trim(); persist(); render(); } }, "data-tip": "Renommer" }, lbl("Renommer", "✎")),
+        h("button", { class: "pill danger", onclick: async () => { if (await modal({ title: "Supprimer ce preset ?", text: p.type === "ffx" ? "Le fichier .ffx reste sur ton disque." : `« ${p.name} » sera retiré.`, okLabel: "Supprimer", danger: true })) { S.data.presets.splice(i, 1); S.sel.presets = null; persist(); render(); } }, "data-tip": "Supprimer" }, lbl("Supprimer", "✕")),
       ],
       previewKey: JSON.stringify(p),
       preview: () => [h("span", { class: "chip" }, h("span", { class: "badge " + (PTYPE[p.type] ? PTYPE[p.type][2] : "") }, PTYPE[p.type] ? PTYPE[p.type][1] : p.type)),
@@ -1182,7 +1209,7 @@ let current = null;
 function renderTabs() {
   const nav = $("#tabs"); nav.innerHTML = "";
   TABS.forEach((t) => nav.append(h("button", { class: "tab" + (S.tab === t.id ? " on" : ""), "data-tip": t.title, html: t.iconHtml || t.icon,
-    onclick: () => { S.tab = t.id; set().uiTab = t.id; persist(); $("#sideSearch").value = S.q[t.id] || ""; render(); } })));
+    onclick: () => { S.tab = t.id; set().uiTab = t.id; persist(); $("#sideSearch").value = S.q[t.id] || ""; openDrawer(false); render(); } })));
 }
 function renderSide() {
   const v = VIEWS[S.tab];
@@ -1196,8 +1223,13 @@ function renderSide() {
   if (v.foot) foot.append(...v.foot());
 }
 function buildPreview() {
-  current.previewEl = h("div", { class: "preview" + (current.keepPreview ? " keep" : "") }, current.preview());
-  return current.previewEl;
+  const collapsed = !!set().pvCollapsed;
+  const tog = h("button", { class: "pvtoggle", "data-tip": collapsed ? "Afficher l'aperçu" : "Replier l'aperçu",
+    html: collapsed ? svg('<path d="M6 9l6 6 6-6"/>', 14) : svg('<path d="M6 15l6-6 6 6"/>', 14),
+    onclick: () => { set().pvCollapsed = !collapsed; persist(); renderMain(); } });
+  current.previewEl = h("div", { class: "preview" + (current.keepPreview ? " keep" : "") + (collapsed ? " collapsed" : "") }, current.preview());
+  current.previewWrap = h("div", { class: "pvwrap" + (current.keepPreview ? " keep" : "") }, current.previewEl, tog);
+  return current.previewWrap;
 }
 function renderMain() {
   stopLoops(); curveEditorUpdate = null; curveCss = null; curveFields = [];
@@ -1206,6 +1238,7 @@ function renderMain() {
   $("#mainTitle").textContent = current.title;
   const ha = $("#headActions"); ha.innerHTML = ""; if (current.head) ha.append(...current.head);
   body.innerHTML = "";
+  body.classList.toggle("has-preview", !!current.preview);
   if (current.top) body.append(current.top);
   if (current.preview) body.append(buildPreview());
   body.append(...(current.body || []).filter(Boolean));
@@ -1223,8 +1256,12 @@ function renderActions() {
   let info = !st.comp ? "Aucune composition active"
     : !st.sel ? "Aucun calque sélectionné"
     : `${plural(st.sel, "calque")} sélectionné${st.sel > 1 ? "s" : ""}` + (st.text ? ` · ${st.text} texte` : "");
-  if (st.comp && S.tab === "graph") info = st.keys ? `${plural(st.keys, "clé")} sélectionnée${st.keys > 1 ? "s" : ""}` : "Aucune image clé sélectionnée";
-  $("#selInfo").textContent = info;
+  let short = !st.comp ? "Pas de comp" : !st.sel ? "Rien de sélectionné" : `${st.sel} sél.` + (st.text ? ` · ${st.text} txt` : "");
+  if (st.comp && S.tab === "graph") { info = st.keys ? `${plural(st.keys, "clé")} sélectionnée${st.keys > 1 ? "s" : ""}` : "Aucune image clé sélectionnée"; short = st.keys ? `${plural(st.keys, "clé")}` : "Aucune clé"; }
+  if (S.connected === false) { info = "Déconnecté d'After Effects — clique sur Recharger"; short = "Déconnecté"; }
+  const si = $("#selInfo"); si.innerHTML = "";
+  si.classList.toggle("off", S.connected === false);
+  si.append(h("span", { class: "l-long" }, info), h("span", { class: "l-short" }, short));
 }
 // mise à jour légère (garde le focus des champs) ; l'aperçu n'est reconstruit que s'il a changé
 function live() {
@@ -1250,6 +1287,7 @@ function setConn(ok) {
   S.connected = ok;
   $("#connDot").className = "dot " + (ok ? "ok" : "err");
   $("#connText").textContent = ok ? "Connecté" : "Déconnecté";
+  if (current) renderActions();
 }
 function pollNow() {
   if (pollBusy) return; pollBusy = true;
@@ -1266,6 +1304,10 @@ function pollNow() {
 async function init() {
   $("#qAdj").innerHTML = ICON.adj; $("#qSeq").innerHTML = ICON.seq; $("#qReload").innerHTML = ICON.reload;
   $("#verText").textContent = "LithFX " + VERSION;
+  applyLayout();
+  $("#picker").onclick = () => openDrawer();
+  $("#sideClose").onclick = () => openDrawer(false);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") openDrawer(false); });
   $("#qAdj").onclick = doAdjust;
   $("#qSeq").onclick = doSequence;
   $("#qReload").onclick = reloadWithUpdate;

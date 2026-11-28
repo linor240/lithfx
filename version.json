@@ -1,13 +1,16 @@
 {
-  "version": "2.3",
+  "version": "2.4",
   "notes": [
-    "Outils > Enchaîner : les numéros des clips sont bien centrés dans l'aperçu",
-    "Dépôt de mise à jour configuré automatiquement"
+    "Mise en page qui s'adapte à la taille du panneau dans After Effects",
+    "Panneau étroit : la liste devient un menu (clic sur le titre), les réglages ont toute la place",
+    "Panneau bas : sliders sur une ligne, aperçu compact, barre d'état fondue",
+    "Panneau large : aperçu à gauche, réglages à droite, sans défiler",
+    "Bouton pour replier l'aperçu ; libellés courts quand la place manque"
   ],
   "restart": false,
   "files": [
+    "index.html",
     "css/style.css",
-    "js/main.js",
-    "jsx/host.jsx"
+    "js/main.js"
   ]
 }

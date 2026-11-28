@@ -272,35 +272,119 @@ textarea { width: 100%; min-height: 70px; resize: vertical; border: 0; outline: 
 .modal .btn { height: 36px; font-size: 14px; padding: 0 18px; }
 
 /* ---------------------------------------------------------------- panneau étroit (ancré dans AE) */
-@media (max-width: 640px) {
-  .body { flex-direction: column; }
-  .sidebar { width: auto; max-height: 36vh; min-height: 120px; border-right: 0; border-bottom: 1px solid #0d0d0f; }
-  .side-head { padding: 10px 16px 8px; }
-  .main-head { padding: 12px 16px; min-height: 52px; }
-  .main-head h1 { font-size: 18px; }
-  .main-scroll { padding: 14px; gap: 14px; }
-  .card { padding: 14px 16px; gap: 14px; }
-  .preview { min-height: 130px; }
-  .preview .big { font-size: 32px; }
-  .actionbar { padding: 10px 14px; }
-  .row { flex-wrap: wrap; }
-  .preview { padding-top: 34px; }
-  .btn { height: 38px; padding: 0 18px; font-size: 14.5px; }
-}
+/* ================================================================ MISE EN PAGE ADAPTATIVE
+   Classes posées sur <html> par applyLayout() selon la taille du panneau. */
+
+/* libellés longs / courts */
+.l-short { display: none; }
+.picker { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: inherit; min-width: 0; cursor: default; text-align: left; }
+.picker .chev { display: none; color: var(--text-3); flex-shrink: 0; transition: transform .15s; }
+.sclose { display: none; border: 0; background: #2a2a2f; color: var(--text-2); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; margin-left: 10px; }
+.side-r { display: inline-flex; align-items: center; }
+.selinfo.off { color: var(--red); }
+
+/* aperçu repliable */
+.pvwrap { position: relative; flex-shrink: 0; }
+.pvtoggle { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: 0; z-index: 3;
+  background: rgba(255,255,255,.06); color: var(--text-2); display: grid; place-items: center; cursor: pointer; opacity: .6; transition: opacity .15s; }
+.pvwrap:hover .pvtoggle, .preview.collapsed + .pvtoggle { opacity: 1; }
+.pvwrap .preview.collapsed { min-height: 0 !important; height: 40px; padding: 0 !important; }
+.preview.collapsed > :not(.chip) { display: none; }
+.preview.collapsed .chip { top: 13px; }
+
+/* ---------- PANNEAU LARGE : aperçu à gauche (fixe), réglages à droite ---------- */
+html.two .main-scroll.has-preview { display: grid; grid-template-columns: minmax(280px, 44%) minmax(0, 1fr); align-content: start; gap: 18px 22px; }
+html.two .main-scroll.has-preview > * { grid-column: 2; min-width: 0; }
+html.two .main-scroll.has-preview > .pvwrap { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; }
+html.two .main-scroll.has-preview .preview:not(.collapsed) { min-height: 240px; }
+html.two .curve-wrap { flex-direction: column; gap: 16px; }
+html.two .ballbox { width: 100%; max-width: 300px; min-width: 0; }
+
+/* ---------- PANNEAU ÉTROIT : la liste devient un tiroir ---------- */
+html.compact .body { position: relative; }
+html.compact .sidebar { position: absolute; inset: 0; z-index: 40; width: auto; border-right: 0;
+  opacity: 0; transform: translateY(-10px); pointer-events: none; transition: opacity .16s, transform .16s;
+  box-shadow: 0 20px 40px rgba(0,0,0,.6); }
+html.compact.drawer .sidebar { opacity: 1; transform: none; pointer-events: auto; }
+html.compact .sclose { display: inline-grid; place-items: center; }
+html.compact .picker { cursor: pointer; padding: 4px 10px 4px 0; border-radius: 10px; }
+html.compact .picker:hover h1 { color: #fff; }
+html.compact .picker .chev { display: block; }
+html.compact.drawer .picker .chev { transform: rotate(180deg); }
+html.compact .main-head { padding: 10px 14px; min-height: 0; gap: 8px; }
+html.compact .main-head h1 { font-size: 17px; }
+html.compact .head-actions { flex-wrap: nowrap; }
+html.compact .head-actions .l-long, html.compact .actions .l-long, html.compact .selinfo .l-long { display: none; }
+html.compact .head-actions .l-short, html.compact .actions .l-short, html.compact .selinfo .l-short { display: inline; }
+html.compact .pill { padding: 0 10px; }
+html.compact .main-scroll { padding: 12px; gap: 12px; }
+html.compact .card { padding: 14px; gap: 14px; }
+html.compact .row { flex-wrap: wrap; }
+html.compact .preview { min-height: 120px; padding: 30px 12px 14px; }
+html.compact .preview .big:not([data-fs]) { font-size: 28px; }
+html.compact .actionbar { padding: 10px 12px; }
+html.compact .btn { height: 38px; padding: 0 18px; font-size: 14.5px; }
+html.compact .btn.ghost { padding: 0 14px; min-width: 38px; }
+html.compact .statusbar { display: none; }
+html.compact .num { width: 78px; }
+
+/* ---------- PANNEAU BAS : tout se resserre ---------- */
+html.short .statusbar { display: none; }
+html.short .topbar { padding: 6px 10px; }
+html.short .logo { width: 32px; height: 32px; }
+html.short .tab { height: 30px; }
+html.short .tabs { padding: 3px; }
+html.short .iconbtn { width: 30px; height: 30px; }
+html.short .side-head { padding: 10px 16px 8px; }
+html.short .main-head { padding: 8px 16px; min-height: 0; }
+html.short .main-head h1 { font-size: 17px; }
+html.short .main-scroll { padding: 12px 16px; gap: 12px; }
+html.short .card { padding: 12px 16px; gap: 10px; }
+html.short .row { min-height: 28px; }
+html.short .preview:not(.collapsed) { min-height: 120px; padding: 26px 14px 12px; }
+html.short .preview .big:not([data-fs]) { font-size: 30px; }
+html.short .actionbar { padding: 8px 16px; }
+html.short .btn { height: 34px; font-size: 14px; padding: 0 18px; }
+html.short .btn.ghost { height: 32px; }
+html.short .item { padding-top: 6px; padding-bottom: 6px; }
+html.short .item .t { font-size: 14px; }
+html.short .item .s { font-size: 12px; }
+/* sliders sur une seule ligne : nom | curseur | valeur */
+html.short .slider, html.compact .slider { display: grid; grid-template-columns: minmax(70px, 32%) minmax(60px, 1fr) auto; align-items: center; column-gap: 12px; }
+html.short .slider .top, html.compact .slider .top { display: contents; }
+html.short .slider .label, html.compact .slider .label { grid-column: 1; grid-row: 1; font-size: 13px; white-space: normal; line-height: 1.2; }
+html.short .slider input[type=range], html.compact .slider input[type=range] { grid-column: 2; grid-row: 1; margin: 0; }
+html.short .slider .valbox, html.compact .slider .valbox { grid-column: 3; grid-row: 1; }
+html.short .slider .valbox input, html.compact .slider .valbox input { width: 52px; }
+html.short svg.curve { max-width: 210px; }
+html.short .sqbox { height: 50px; }
+html.short .sq { width: 36px; height: 36px; }
+html.short .track { height: 30px; }
+html.short .ball { width: 20px; height: 20px; top: 5px; }
+
+/* ---------- TRÈS BAS : on garde l'essentiel ---------- */
+html.tiny:not(.two) .pvwrap:not(.keep) { display: none; }
+html.tiny.two .main-scroll.has-preview .preview:not(.collapsed) { min-height: 150px; }
+html.tiny.two .preview .big:not([data-fs]) { font-size: 24px; }
+html.tiny .hint { display: none; }
+html.tiny .side-head { display: none; }
+html.tiny svg.curve { max-width: 150px; }
+html.tiny .ballbox { display: none; }
+html.tiny .main-head { padding: 6px 14px; }
+
+/* ---------- TRÈS ÉTROIT : barre du haut minimale ---------- */
 @media (max-width: 440px) {
   .logo { display: none; }
-  .tab { width: 36px; height: 32px; }
+  .tab { width: 34px; height: 32px; }
   .iconbtn { width: 32px; height: 32px; }
   .topbar { gap: 6px; padding: 8px; }
-  .selinfo { font-size: 12.5px; }
-  .btn { padding: 0 14px; font-size: 14px; }
-  .btn.ghost { padding: 0 12px; font-size: 13px; }
-  .num { width: 76px; }
-  .statusbar { padding: 7px 12px; font-size: 12px; }
-  .statusbar #verText, .statusbar #verText + .sep, .statusbar #verText + .sep + span { display: none; }
+  .quick { gap: 4px; }
 }
-@media (max-height: 520px) {
-  .preview:not(.keep) { display: none; }
+@media (max-width: 360px) {
+  .tab { width: 30px; }
+  .iconbtn { width: 28px; height: 28px; }
+  .topbar { gap: 4px; padding: 6px; }
+  .tabs { padding: 2px; gap: 0; }
 }
 
 /* aperçu texte animé */

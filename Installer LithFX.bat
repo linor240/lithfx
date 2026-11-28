@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title Installation de LitFX
+title Installation de LithFX
 echo.
 echo  ==============================
-echo     Installation de LitFX 3.3
+echo     Installation de LithFX 3.4
 echo  ==============================
 echo.
 set "SRC=%~dp0LithFX"
@@ -25,7 +25,7 @@ xcopy "%SRC%\*" "%DEST%\" /E /I /Y /Q >nul
 echo.
 echo  Termine !
 echo.
-echo  - Relance After Effects, puis : Fenetre ^> Extensions ^> LitFX
+echo  - Relance After Effects, puis : Fenetre ^> Extensions ^> LithFX
 echo  - Mises a jour suivantes : relance ce fichier puis clique sur Recharger dans le panneau.
 echo.
 pause

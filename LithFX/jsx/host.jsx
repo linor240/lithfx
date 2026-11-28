@@ -1,5 +1,5 @@
 ﻿/*
-    LitFX — partie After Effects (ExtendScript)
+    LithFX — partie After Effects (ExtendScript)
     Appelée par le panneau HTML via FK.run("nom", "{json}").
     Chaque fonction renvoie du JSON : {"ok":true,"data":...} ou {"ok":false,"msg":"..."}.
 */
@@ -7,7 +7,7 @@
     var G = $.global;
     var FK = G.FK = {};
     var API = {};
-    var ADJ_SOURCE_NAME = "LitFX Adjustment";
+    var ADJ_SOURCE_NAME = "LithFX Adjustment";
 
     // ------------------------------------------------------------------ utilitaires
     function trim(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
@@ -78,7 +78,7 @@
         return out;
     }
     function undo(name, fn) {
-        app.beginUndoGroup("LitFX : " + name);
+        app.beginUndoGroup("LithFX : " + name);
         try { return fn(); } finally { app.endUndoGroup(); }
     }
     function setVal(p, v, t) { if (!p) return; if (p.numKeys > 0) p.setValueAtTime(t, v); else p.setValue(v); }
@@ -397,7 +397,7 @@
         return undo("Preset " + a.name, function () { layers[0].applyPreset(f); return layers.length; });
     };
     API.exportData = function (a) {
-        var f = File.saveDialog("Exporter les presets LitFX", isWin ? "JSON:*.json" : undefined);
+        var f = File.saveDialog("Exporter les presets LithFX", isWin ? "JSON:*.json" : undefined);
         if (!f) return null;
         if (!/\.json$/i.test(f.name)) f = new File(f.fsName + ".json");
         f.encoding = "UTF-8";
@@ -406,7 +406,7 @@
         return f.fsName;
     };
     API.importData = function () {
-        var f = File.openDialog("Importer des presets LitFX", isWin ? "JSON:*.json" : undefined, false);
+        var f = File.openDialog("Importer des presets LithFX", isWin ? "JSON:*.json" : undefined, false);
         if (!f) return null;
         f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close();
         var o = fromJSON(s);
@@ -600,7 +600,7 @@
                 var ai = anims.addProperty("ADBE Text Animator").propertyIndex;
                 // AE invalide les références après chaque ajout : on repasse toujours par A()
                 var A = function () { return L.property("ADBE Text Properties").property("ADBE Text Animators").property(ai); };
-                A().name = "LitFX · " + spec.name;
+                A().name = "LithFX · " + spec.name;
                 for (var m = 0; m < MAP.length; m++) {
                     if (!need[MAP[m][0]]) continue;
                     try { A().property("ADBE Text Animator Properties").addProperty(MAP[m][1]); } catch (e) { warn.push(MAP[m][1]); }
@@ -699,7 +699,7 @@
 
     // ------------------------------------------------------------------ shake (expressions)
     // Un « impact » = un instant de départ. Plusieurs impacts sur un même calque s'additionnent.
-    var SHAKE_TAG = "// LitFX Shake";
+    var SHAKE_TAG = "// LithFX Shake";
     function readHits(expr) {
         var m = /var hits = \[([^\]]*)\]/.exec(expr || "");
         if (!m) return [];

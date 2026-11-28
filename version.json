@@ -1,9 +1,9 @@
 {
-  "version": "3.3",
+  "version": "3.4",
   "notes": [
-    "Nouveau nom affiché : LitFX (menu Fenêtre > Extensions > LitFX après redémarrage d'After Effects)",
-    "Bouton Apparence (en haut à droite) : Classique ou LitFX — neutre, minimaliste, esprit edits Valo",
-    "Apparence LitFX en Opaque ou Glace (liquid glass : panneaux translucides dépolis, reflets, lumière en fond)"
+    "Le nom redevient LithFX (menu Fenêtre > Extensions > LithFX après redémarrage d'After Effects)",
+    "Apparence « Lith » refaite : noir doux, panneau arrondi détouré, élément actif en pastille sombre avec barre néon magenta",
+    "Matière Glace (liquid glass) adaptée au nouveau style"
   ],
   "restart": true,
   "files": [

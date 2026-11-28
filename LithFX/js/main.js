@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.5";
+const VERSION = "2.6";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -998,14 +998,15 @@ function importPresets() {
 function setTool(k, v) { set()[k] = v; persist(); live(); }
 VIEWS.tools = {
   head: "Outils",
-  count: () => 3,
+  count: () => 4,
   search: false,
   list() {
     return [group("Timeline"),
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
       group("LithFX"),
-      item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } })];
+      item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
+      item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
   },
   main() {
     if (S.sel.tools === "update") return updateView();
@@ -1221,6 +1222,78 @@ function updateView() {
   };
 }
 
+// ============================================================ premier lancement + vérification
+S.setup = null;
+const TOUR = [
+  [ICON.move, "Propriétés", "Position, échelle, rotation, opacité + actions rapides (centrer, 3D, shy…)"],
+  ['<span class="aa">Aa</span>', "Texte", "Style (police, couleurs, contour) et animations d'entrée / sortie"],
+  [ICON.curve, "Graphes", "Courbes de vitesse à appliquer sur tes images clés"],
+  [ICON.sparkle, "Effets", "Recherche instantanée dans tous les effets, ★ pour les favoris"],
+  [ICON.star, "Presets", "Tous tes favoris : effets, .ffx, styles, animations, courbes"],
+  [ICON.timeline, "Outils", "Calque d'effets ou nul calé sur le calque, enchaîner les clips"],
+];
+async function checkSetup() {
+  try { S.setup = await call("checkSetup"); } catch (e) { S.setup = null; }
+  renderSetupBanner();
+  return S.setup;
+}
+function renderSetupBanner() {
+  const old = $("#setupBanner"); if (old) old.remove();
+  if (!S.setup || S.setup.canWrite) return;
+  const b = h("div", { id: "setupBanner", class: "banner" },
+    h("span", null, "LithFX ne peut pas enregistrer de fichiers : presets et mises à jour bloqués."),
+    h("button", { class: "pill sm", onclick: () => showOnboarding(1) }, "Corriger"));
+  $(".main").prepend(b);
+}
+function checkRow(ok, title, okText, koText, extra) {
+  return h("div", { class: "chk " + (ok === null ? "wait" : ok ? "ok" : "ko") },
+    h("span", { class: "chk-ic" }, ok === null ? "…" : ok ? "✓" : "!"),
+    h("div", { class: "chk-t" }, h("b", null, title), h("span", null, ok ? okText : koText), extra || null));
+}
+async function showOnboarding(step) {
+  const root = $("#modalRoot");
+  let cur = step || 0, net = null;
+  const close = () => { root.innerHTML = ""; set().onboarded = VERSION; try { localStorage.setItem("lithfx.onboarded", "1"); } catch (e) { } persist(); };
+  async function testNet() {
+    try { const r = await fetch(`https://api.github.com/repos/${updRepo()}`, { cache: "no-store" }); net = r.ok; } catch (e) { net = false; }
+    draw();
+  }
+  function draw() {
+    root.innerHTML = "";
+    let body;
+    if (cur === 0) {
+      body = [h("h2", null, "Bienvenue dans LithFX"),
+        h("p", null, "Tout passe par les 6 onglets en haut. Sélectionne tes calques dans After Effects, règle, puis « Appliquer » (en bas à droite)."),
+        h("div", { class: "tour" }, TOUR.map(([ic, t, d]) => h("div", { class: "tour-i" }, h("span", { class: "tour-ic", html: ic }), h("div", null, h("b", null, t), h("span", null, d))))),
+        h("p", { class: "small" }, "Les 3 boutons ronds en haut à droite : calque d'effets / nul, enchaîner les clips, et Recharger (qui installe aussi les mises à jour).")];
+    } else {
+      const st = S.setup, w = st ? st.canWrite : null;
+      const fix = w === false ? h("div", { class: "chk-fix" },
+        h("button", { class: "pill sm", onclick: async () => {
+          try { S.setup = await call("enableWrite"); } catch (e) { toast(e.message, true); }
+          draw(); renderSetupBanner();
+          if (S.setup && S.setup.canWrite) toast("Écriture activée ✓"); else toast("Pas réussi automatiquement : fais-le à la main (voir ci-dessous)", true);
+        } }, "Activer pour moi"),
+        h("span", null, `Ou à la main : ${st && st.mac ? "After Effects > Réglages" : "Modifier > Préférences"} > Scripts et expressions > coche « Autoriser les scripts à écrire des fichiers et à accéder au réseau ».`)) : null;
+      body = [h("h2", null, "Vérification"),
+        h("div", { class: "chks" },
+          checkRow(S.connected === true, "Connexion à After Effects", `OK${st ? " · AE " + st.ae : ""}`, "Pas de réponse : clique sur Recharger"),
+          checkRow(w, "Écriture des fichiers", "OK : presets et mises à jour fonctionnent", "Désactivée : tes presets ne seront pas enregistrés", fix),
+          checkRow(net, "Accès aux mises à jour", "OK : GitHub est joignable", "GitHub injoignable (pas de connexion ?) : les mises à jour attendront")),
+        h("button", { class: "pill sm", style: { alignSelf: "flex-start" }, onclick: async () => { S.setup = null; net = null; draw(); await checkSetup(); testNet(); } }, "Revérifier")];
+    }
+    const dots = h("div", { class: "dots" }, [0, 1].map((i) => h("span", { class: i === cur ? "on" : "" })));
+    const next = cur === 0 ? h("button", { class: "btn primary", onclick: () => { cur = 1; draw(); } }, "Suivant")
+      : h("button", { class: "btn primary", onclick: close }, "C'est parti");
+    const back = cur === 1 && !step ? h("button", { class: "btn ghost", onclick: () => { cur = 0; draw(); } }, "Retour") : null;
+    root.append(h("div", { class: "modal-bg" }, h("div", { class: "modal onboard" }, ...body, h("div", { class: "btns spread" }, dots, h("div", { class: "btns" }, back, next)))));
+  }
+  draw();
+  if (!S.setup) await checkSetup();
+  draw();
+  testNet();
+}
+
 // ============================================================ rendu
 let current = null;
 function renderTabs() {
@@ -1350,6 +1423,9 @@ async function init() {
   syncQuickTip();
   setInterval(pollNow, 1000);
   afterUpdateNotice();
+  await checkSetup();
+  let seen = false; try { seen = !!localStorage.getItem("lithfx.onboarded"); } catch (e) { }
+  if (!set().onboarded && !seen) showOnboarding(0);
   silentCheck();
   setInterval(silentCheck, 30 * 60 * 1000);
 }

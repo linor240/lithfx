@@ -670,5 +670,26 @@
         return files.length;
     };
 
-    FK.version = "2.5";
+    // ------------------------------------------------------------------ vérification de l'installation
+    var PREF_SECTION = "Main Pref Section", PREF_WRITE = "Pref_SCRIPTING_FILE_NETWORK_SECURITY";
+    API.checkSetup = function () {
+        var pref = null, canWrite = false;
+        try { pref = app.preferences.getPrefAsLong(PREF_SECTION, PREF_WRITE); } catch (e) { }
+        if (pref !== 0) {
+            try {
+                if (!DATA_DIR.exists) DATA_DIR.create();
+                var f = new File(DATA_DIR.fsName + "/.test-ecriture");
+                if (f.open("w")) { f.write("ok"); f.close(); f.remove(); canWrite = true; }
+            } catch (e) { }
+        }
+        return { canWrite: canWrite, pref: pref, os: $.os, ae: app.version, mac: $.os.indexOf("Windows") === -1 };
+    };
+    API.enableWrite = function () {
+        app.preferences.savePrefAsLong(PREF_SECTION, PREF_WRITE, 1);
+        try { app.preferences.saveToDisk(); } catch (e) { }
+        try { app.preferences.reload(); } catch (e) { }
+        return API.checkSetup();
+    };
+
+    FK.version = "2.6";
 })();

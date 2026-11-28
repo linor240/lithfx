@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.5";
+const VERSION = "3.6";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -162,7 +162,8 @@ function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, di
 }
 
 // ---------- glissement de la pastille de sélection (d'un élément à l'autre)
-const reduceMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+// réglage propre à LithFX (le réglage d'animations de Windows est ignoré)
+const reduceMotion = () => !!(S.data && S.data.settings && S.data.settings.noAnim);
 function slideHighlight(container, oldRect, newEl) {
   if (!oldRect || !newEl || !container || reduceMotion()) return;
   const cr = container.getBoundingClientRect(), nr = newEl.getBoundingClientRect();
@@ -1769,6 +1770,7 @@ async function showOnboarding(step) {
 function applyTheme() {
   const t = set().theme || "classic", g = set().glass ? "1" : "0", root = document.documentElement;
   root.setAttribute("data-theme", t); root.setAttribute("data-glass", g);
+  root.setAttribute("data-anim", set().noAnim ? "0" : "1");
   try { localStorage.setItem("lithfx.theme", t); localStorage.setItem("lithfx.glass", g); } catch (e) { }
 }
 function themeMenu() {
@@ -1783,6 +1785,7 @@ function themeMenu() {
     if (t === "lit") {
       pop.append(h("h3", null, "Matière"), seg([[false, "Opaque"], [true, "Glace"]], !!set().glass, (v) => { set().glass = v; persist(); applyTheme(); }));
     }
+    pop.append(h("h3", null, "Animations"), seg([[true, "Activées"], [false, "Désactivées"]], !set().noAnim, (v) => { set().noAnim = !v; persist(); applyTheme(); }));
   };
   draw();
   document.body.append(pop);

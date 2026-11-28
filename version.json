@@ -1,8 +1,8 @@
 {
-  "version": "3.5",
+  "version": "3.6",
   "notes": [
-    "Transitions douces : la pastille de sélection glisse d'un élément à l'autre (liste, onglets, sélecteurs)",
-    "Le contenu apparaît en fondu quand tu changes d'outil"
+    "Les transitions fonctionnent même si les effets d'animation sont désactivés dans Windows",
+    "Nouveau réglage Animations (Activées / Désactivées) dans le menu Apparence"
   ],
   "restart": false,
   "files": [

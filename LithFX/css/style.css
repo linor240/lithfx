@@ -667,4 +667,4 @@ html[data-theme="lit"] .themepop { border-radius: 16px; background: #1c1c20; } h
 #mainBody.enter > *:nth-child(3) { animation-delay: .06s; }
 #mainBody.enter > *:nth-child(n+4) { animation-delay: .09s; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { #mainBody.enter > * { animation: none; } }
+html[data-anim="0"] #mainBody.enter > * { animation: none; }

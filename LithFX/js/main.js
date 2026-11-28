@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.6";
+const VERSION = "2.7";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -83,7 +83,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { burnDir: 1, burnDur: 1.5, burnEdge: 4, burnColor: "#FF6A00", burnChar: true, burnGlow: true, burnNoise: 100, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -998,18 +998,21 @@ function importPresets() {
 function setTool(k, v) { set()[k] = v; persist(); live(); }
 VIEWS.tools = {
   head: "Outils",
-  count: () => 4,
+  count: () => 5,
   search: false,
   list() {
     return [group("Timeline"),
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
+      group("Effets de calque"),
+      item({ t: "Apparition brûlée", s: "Le calque se révèle en brûlant", on: S.sel.tools === "burn", onclick: () => { S.sel.tools = "burn"; render(); } }),
       group("LithFX"),
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
       item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
   },
   main() {
     if (S.sel.tools === "update") return updateView();
+    if (S.sel.tools === "burn") return burnView();
     if (S.sel.tools === "adjust") {
       const isNull = tool("adjKind") === "null", nameKey = isNull ? "nullName" : "adjName";
       const nameInput = h("input", { class: "input", value: tool(nameKey), spellcheck: "false", style: { maxWidth: "240px" } });
@@ -1056,6 +1059,102 @@ function syncQuickTip() {
   $("#qAdj").innerHTML = isNull ? ICON.nul : ICON.adj;
 }
 function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
+
+// ---------------------------------------------------------------- APPARITION BRÛLÉE
+function burnView() {
+  const colIn = h("input", { type: "color", value: tool("burnColor").toLowerCase() });
+  const sw2 = h("span", { class: "swatch", style: { background: tool("burnColor") } }, colIn);
+  colIn.addEventListener("input", () => { sw2.style.background = colIn.value; setTool("burnColor", colIn.value.toUpperCase()); });
+  return {
+    title: "Apparition brûlée",
+    head: [h("button", { class: "pill", onclick: () => { burnT0 = performance.now(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay }))],
+    previewKey: JSON.stringify(["burn", tool("burnDir"), tool("burnEdge"), tool("burnColor"), tool("burnChar"), tool("burnGlow"), tool("burnNoise"), tool("burnDur")]),
+    preview: burnPreview,
+    body: [
+      card(
+        row(h("span", { class: "label" }, "Direction"), seg([[1, "Apparition"], [-1, "Disparition"]], tool("burnDir"), (v) => setTool("burnDir", v))),
+        slider({ label: "Durée", min: 0.3, max: 5, step: 0.05, unit: "s", get: () => tool("burnDur"), set: (n) => setTool("burnDur", Math.round(n * 100) / 100) }),
+        slider({ label: "Épaisseur du bord", min: 1, max: 15, step: 0.5, unit: "%", get: () => tool("burnEdge"), set: (n) => setTool("burnEdge", n) }),
+        slider({ label: "Taille des flammèches", min: 30, max: 300, step: 5, unit: "%", get: () => tool("burnNoise"), set: (n) => setTool("burnNoise", Math.round(n)) })),
+      card(
+        row(h("span", { class: "label" }, "Couleur du feu"), h("div", { class: "xy" }, seg([["#FF6A00", "Orange"], ["#FFB000", "Or"], ["#3FA9FF", "Bleu"]], tool("burnColor"), (v) => { setTool("burnColor", v); render(); }), sw2)),
+        row(h("span", { class: "label" }, "Lueur"), sw(!!tool("burnGlow"), (v) => setTool("burnGlow", v))),
+        row(h("span", { class: "label" }, "Bord charbonneux"), sw(!!tool("burnChar"), (v) => setTool("burnChar", v)))),
+      h("div", { class: "hint" }, "Crée une carte du feu (précomp masquée, rangée dans le dossier « LithFX »), un Balayage en dégradé animé sur le calque, puis des copies juste en dessous pour le bord incandescent et le bord charbonneux. Tout reste modifiable dans la timeline : la durée se règle en déplaçant les 2 images clés du calque."),
+    ],
+    primary: { label: "Créer", disabled: !S.status.sel, run: doBurn },
+  };
+}
+function doBurn() {
+  run(call("burn", { dir: tool("burnDir"), dur: tool("burnDur"), edge: tool("burnEdge"), color: tool("burnColor"), char: !!tool("burnChar"), glow: !!tool("burnGlow"), noise: tool("burnNoise") }),
+    (r) => `Apparition brûlée sur ${plural(r.count, "calque")}` + (r.warn && r.warn.length ? ` (à vérifier : ${r.warn.join(", ")})` : "")).catch(() => {});
+}
+// aperçu : même principe qu'After Effects (carte = dégradé radial + bruit en incrustation, seuil animé)
+let burnT0 = 0, burnMapCache = null;
+function valueNoise(w, hgt, scale, seed) {
+  const g = (x, y) => { const v = Math.sin((x * 127.1 + y * 311.7 + seed) * 0.0174) * 43758.5453; return v - Math.floor(v); };
+  const out = new Float32Array(w * hgt);
+  let amp = 1, tot = 0, freq = 1 / scale;
+  for (let o = 0; o < 4; o++) {
+    for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) {
+      const fx = x * freq, fy = y * freq, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = g(ix, iy), b = g(ix + 1, iy), c = g(ix, iy + 1), d = g(ix + 1, iy + 1);
+      out[y * w + x] += amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+    }
+    tot += amp; amp *= 0.5; freq *= 2;
+  }
+  for (let i = 0; i < out.length; i++) out[i] = Math.min(1, Math.max(0, (out[i] / tot - 0.5) * 1.1 + 0.5));
+  return out;
+}
+function burnPreview() {
+  const W = 320, H = 180, scale = 22 * (tool("burnNoise") / 100);
+  const key = `${scale}`;
+  if (!burnMapCache || burnMapCache.key !== key) {
+    const nz = valueNoise(W, H, scale, 3), map = new Float32Array(W * H), rmax = Math.hypot(W * 0.375, H * 0.375) * Math.SQRT2;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const gr = Math.min(1, Math.hypot(x - W / 2, y - H / 2) / rmax), n = nz[y * W + x];
+      map[y * W + x] = gr < 0.5 ? 2 * gr * n : 1 - 2 * (1 - gr) * (1 - n); // incrustation
+    }
+    burnMapCache = { key, map };
+  }
+  const map = burnMapCache.map;
+  // image de démonstration (le « calque »)
+  const src = document.createElement("canvas"); src.width = W; src.height = H;
+  const sx = src.getContext("2d"), grad = sx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, "#3d9dff"); grad.addColorStop(1, "#7a5cff");
+  sx.fillStyle = grad; sx.fillRect(0, 0, W, H);
+  sx.fillStyle = "#fff"; sx.font = "700 40px -apple-system, Segoe UI, sans-serif"; sx.textAlign = "center"; sx.textBaseline = "middle"; sx.fillText("LithFX", W / 2, H / 2);
+  const img = sx.getImageData(0, 0, W, H).data;
+  const cv = h("canvas", { width: W, height: H, class: "burncv" });
+  const glowCv = h("canvas", { width: W, height: H, class: "burncv glow" });
+  const ctx = cv.getContext("2d"), gtx = glowCv.getContext("2d");
+  const out = ctx.createImageData(W, H), gout = gtx.createImageData(W, H);
+  const fc = hexToRgb255(tool("burnColor")), dir = tool("burnDir"), dur = tool("burnDur"), edge = tool("burnEdge") / 100;
+  const soft = Math.max(0.02, edge * 1.5), useChar = !!tool("burnChar"), useGlow = !!tool("burnGlow");
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const vis = (m, comp) => Math.max(0, Math.min(1, (m - comp) / soft + 0.5));
+  burnT0 = performance.now();
+  loop((now) => {
+    const t = (now - burnT0) / 1000 - 0.3, total = dur + 1;
+    const p = Math.max(0, Math.min(1, t / dur));
+    const C = dir === 1 ? 1 - ease(p) : ease(p);
+    for (let i = 0, j = 0; i < map.length; i++, j += 4) {
+      const m = map[i], aImg = vis(m, C), aEdge = vis(m, C - edge), aChar = useChar ? vis(m, C - 2 * edge) : 0;
+      // fond, puis bord charbonneux (brun très sombre)
+      let r = 26 + (40 - 26) * aChar, g = 26 + (14 - 26) * aChar, b = 29 + (8 - 29) * aChar;
+      const ea = Math.max(0, aEdge - aImg);
+      r = Math.min(255, r + fc[0] * ea); g = Math.min(255, g + fc[1] * ea); b = Math.min(255, b + fc[2] * ea);
+      r = r + (img[j] - r) * aImg; g = g + (img[j + 1] - g) * aImg; b = b + (img[j + 2] - b) * aImg;
+      out.data[j] = r; out.data[j + 1] = g; out.data[j + 2] = b; out.data[j + 3] = 255;
+      gout.data[j] = fc[0]; gout.data[j + 1] = fc[1]; gout.data[j + 2] = fc[2]; gout.data[j + 3] = useGlow ? ea * 255 : 0;
+    }
+    ctx.putImageData(out, 0, 0); gtx.putImageData(gout, 0, 0);
+    if (t > total) burnT0 = now; // boucle
+  });
+  return [h("span", { class: "chip" }, "Aperçu"), h("div", { class: "burnbox" }, cv, glowCv)];
+}
+function hexToRgb255(hx) { const m = /^#?([0-9a-f]{6})$/i.exec(hx || ""); const v = m ? parseInt(m[1], 16) : 0xff6a00; return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
 
 // démo : 4 calques (ordre de pile 1→4), avec un ordre de sélection et des positions de départ d'exemple
 const DEMO = [

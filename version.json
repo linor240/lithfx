@@ -1,9 +1,8 @@
 {
-  "version": "2.6",
+  "version": "2.7",
   "notes": [
-    "Écran de bienvenue : présentation des onglets",
-    "Vérification de l'installation (connexion, écriture des fichiers, mises à jour) avec correction en un clic",
-    "Bandeau d'alerte si LithFX ne peut pas enregistrer ; guide accessible dans Outils"
+    "Outils : nouvel effet « Apparition brûlée » — le calque se révèle (ou disparaît) de l'extérieur vers l'intérieur avec un bord qui brûle",
+    "Réglages : durée, épaisseur du bord, taille des flammèches, couleur du feu, lueur, bord charbonneux, avec aperçu animé"
   ],
   "restart": false,
   "files": [

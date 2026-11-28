@@ -71,6 +71,12 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.7** « Inverser » et « Démarrer à l'indicateur de temps » font ce que montre l'aperçu.
 - [ ] **7.8** Les boutons ronds en haut (calque d'effets / nul, enchaîner) font la même chose que dans Outils.
 
+## 7 bis. Apparition brûlée
+- [ ] **7.9** Sur un solide ou une vidéo : « Créer » ajoute une précomp « LithFX Carte feu » masquée et 2 copies (bord feu, bord charbon) sous le calque.
+- [ ] **7.10** En lisant : le calque apparaît des bords vers le centre, avec un bord orange lumineux.
+- [ ] **7.11** « Disparition » : le calque brûle et disparaît à la fin du calque.
+- [ ] **7.12** Déplacer les 2 images clés du Balayage en dégradé change la durée, et les bords suivent.
+
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.
 - [ ] **8.2** Panneau ancré en bas : Appliquer reste visible.

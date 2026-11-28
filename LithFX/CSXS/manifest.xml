@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.lithfx.panel" ExtensionBundleVersion="3.2.0"
-    ExtensionBundleName="LithFX" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.lithfx.panel" ExtensionBundleVersion="3.3.0"
+    ExtensionBundleName="LitFX" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.lithfx.panel.main" Version="3.2.0"/>
+    <Extension Id="com.lithfx.panel.main" Version="3.3.0"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -32,7 +32,7 @@
         </Lifecycle>
         <UI>
           <Type>Panel</Type>
-          <Menu>LithFX</Menu>
+          <Menu>LitFX</Menu>
           <Geometry>
             <Size><Height>680</Height><Width>760</Width></Size>
             <MinSize><Height>280</Height><Width>260</Width></MinSize>

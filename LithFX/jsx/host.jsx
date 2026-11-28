@@ -1,5 +1,5 @@
 ﻿/*
-    LithFX — partie After Effects (ExtendScript)
+    LitFX — partie After Effects (ExtendScript)
     Appelée par le panneau HTML via FK.run("nom", "{json}").
     Chaque fonction renvoie du JSON : {"ok":true,"data":...} ou {"ok":false,"msg":"..."}.
 */
@@ -7,7 +7,7 @@
     var G = $.global;
     var FK = G.FK = {};
     var API = {};
-    var ADJ_SOURCE_NAME = "LithFX Adjustment";
+    var ADJ_SOURCE_NAME = "LitFX Adjustment";
 
     // ------------------------------------------------------------------ utilitaires
     function trim(s) { return String(s).replace(/^\s+|\s+$/g, ""); }
@@ -78,7 +78,7 @@
         return out;
     }
     function undo(name, fn) {
-        app.beginUndoGroup("LithFX : " + name);
+        app.beginUndoGroup("LitFX : " + name);
         try { return fn(); } finally { app.endUndoGroup(); }
     }
     function setVal(p, v, t) { if (!p) return; if (p.numKeys > 0) p.setValueAtTime(t, v); else p.setValue(v); }
@@ -334,7 +334,7 @@
     };
 
     // ------------------------------------------------------------------ presets (même fichier que la version ScriptUI)
-    var DATA_DIR = new Folder(Folder.userData.fsName + "/LithFX");
+    var DATA_DIR = new Folder(Folder.userData.fsName + "/LithFX"); // nom de dossier conservé (presets existants)
     var DATA_FILE = new File(DATA_DIR.fsName + "/presets.json");
     var OLD_FILE = new File(Folder.userData.fsName + "/FlowKit/presets.json"); // reprise des presets de FlowKit
 
@@ -397,7 +397,7 @@
         return undo("Preset " + a.name, function () { layers[0].applyPreset(f); return layers.length; });
     };
     API.exportData = function (a) {
-        var f = File.saveDialog("Exporter les presets LithFX", isWin ? "JSON:*.json" : undefined);
+        var f = File.saveDialog("Exporter les presets LitFX", isWin ? "JSON:*.json" : undefined);
         if (!f) return null;
         if (!/\.json$/i.test(f.name)) f = new File(f.fsName + ".json");
         f.encoding = "UTF-8";
@@ -406,7 +406,7 @@
         return f.fsName;
     };
     API.importData = function () {
-        var f = File.openDialog("Importer des presets LithFX", isWin ? "JSON:*.json" : undefined, false);
+        var f = File.openDialog("Importer des presets LitFX", isWin ? "JSON:*.json" : undefined, false);
         if (!f) return null;
         f.encoding = "UTF-8"; f.open("r"); var s = f.read(); f.close();
         var o = fromJSON(s);
@@ -600,7 +600,7 @@
                 var ai = anims.addProperty("ADBE Text Animator").propertyIndex;
                 // AE invalide les références après chaque ajout : on repasse toujours par A()
                 var A = function () { return L.property("ADBE Text Properties").property("ADBE Text Animators").property(ai); };
-                A().name = "LithFX · " + spec.name;
+                A().name = "LitFX · " + spec.name;
                 for (var m = 0; m < MAP.length; m++) {
                     if (!need[MAP[m][0]]) continue;
                     try { A().property("ADBE Text Animator Properties").addProperty(MAP[m][1]); } catch (e) { warn.push(MAP[m][1]); }
@@ -636,7 +636,7 @@
                 if (!(layers[i] instanceof TextLayer)) continue;
                 var anims = layers[i].property("ADBE Text Properties").property("ADBE Text Animators");
                 for (var j = anims.numProperties; j >= 1; j--) {
-                    if (/^(LithFX|FlowKit)/.test(anims.property(j).name)) { anims.property(j).remove(); n++; }
+                    if (/^(LitFX|LithFX|FlowKit)/.test(anims.property(j).name)) { anims.property(j).remove(); n++; }
                 }
             }
             return n;
@@ -699,7 +699,7 @@
 
     // ------------------------------------------------------------------ shake (expressions)
     // Un « impact » = un instant de départ. Plusieurs impacts sur un même calque s'additionnent.
-    var SHAKE_TAG = "// LithFX Shake";
+    var SHAKE_TAG = "// LitFX Shake";
     function readHits(expr) {
         var m = /var hits = \[([^\]]*)\]/.exec(expr || "");
         if (!m) return [];
@@ -736,7 +736,7 @@
             "}\n" +
             "mul(value, 1 + z / 100);";
     }
-    function isShake(p) { try { return p && p.expression && p.expression.indexOf(SHAKE_TAG) === 0; } catch (e) { return false; } }
+    function isShake(p) { try { return p && p.expression && /^\/\/ Lit(h)?FX Shake/.test(p.expression); } catch (e) { return false; } }
     function freeOrShake(p) { try { return p && p.canSetExpression && (!p.expression || isShake(p)); } catch (e) { return false; } }
 
     API.shake = function (a) {

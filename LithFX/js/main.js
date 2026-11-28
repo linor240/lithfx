@@ -1,7 +1,7 @@
-/* LithFX — panneau HTML (CEP) pour After Effects */
+/* LitFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.2";
+const VERSION = "3.3";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -34,6 +34,7 @@ const ICON = {
   star: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>'),
   starFill: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>',
   starLine: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>', 16),
+  theme: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>'),
   music: svg('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   timeline: svg('<path d="M4 7h9M7 12h11M10 17h10"/><circle cx="16" cy="7" r="1.6"/>'),
   nul: svg('<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M5 5l14 14M19 5L5 19" opacity=".5"/>'),
@@ -320,7 +321,7 @@ VIEWS.props = {
           tf.link ? null : slider({ label: "Échelle Y", min: 0, max: 400, unit: "%", get: () => v.sy, set: (n) => setK("sy", n), dirty: () => d.sy }),
           slider({ label: "Rotation", min: -180, max: 180, unit: "°", get: () => v.r, set: (n) => setK("r", n), dirty: () => d.r }),
           slider({ label: "Opacité", min: 0, max: 100, unit: "%", get: () => v.o, set: (n) => setK("o", n), dirty: () => d.o, softMax: false })),
-        h("div", { class: "hint" }, "Seules les valeurs modifiées (point bleu) sont appliquées. Si la propriété a des images clés, une clé est posée au temps courant."),
+        h("div", { class: "hint" }, "Seules les valeurs modifiées (repère de couleur à côté du nom) sont appliquées. Si la propriété a des images clés, une clé est posée au temps courant."),
       ],
       primary: { label: nDirty ? `Appliquer · ${nDirty}` : "Appliquer", disabled: !nDirty || !S.status.sel,
         run: () => {
@@ -386,7 +387,7 @@ function buildSpec(an, name) {
   const ease = an.ease || d.ease, total = Math.max(0.05, an.total), each = Math.max(0.01, Math.min(an.each, total));
   const spec = { name: name || d.t, based: an.based, order: an.order, ease, dir: an.dir, total, each, seed: 7, props: P };
   spec.expr = [
-    `// LithFX — ${spec.name} (${an.dir === 1 ? "entrée" : "sortie"})`,
+    `// LitFX — ${spec.name} (${an.dir === 1 ? "entrée" : "sortie"})`,
     `var D=${total}, d=${each}, dir=${an.dir}, order=${an.order}, seed=${spec.seed};`,
     EASES[ease].src,
     "var n=textTotal, i=textIndex-1, k=i;",
@@ -469,7 +470,7 @@ function animSummary(a) {
   return `${d.t} · ${a.dir === 1 ? "entrée" : "sortie"} · ${fmt(a.total)} s`;
 }
 const presetsOf = (type) => S.data.presets.map((p, i) => [p, i]).filter(([p]) => p.type === type);
-const previewText = () => S.tx.v.content || S.status.txt || "LithFX";
+const previewText = () => S.tx.v.content || S.status.txt || "LitFX";
 
 VIEWS.text = {
   head: "Texte",
@@ -612,7 +613,7 @@ function animView() {
   return {
     title: mine ? mine.name : d.t,
     head: [h("button", { class: "pill", onclick: () => { replayToken++; current.previewKey = null; live(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay })),
-           h("button", { class: "pill", onclick: removeAnims, "data-tip": "Supprime les animateurs LithFX des calques sélectionnés" }, "Retirer")],
+           h("button", { class: "pill", onclick: removeAnims, "data-tip": "Supprime les animateurs LitFX des calques sélectionnés" }, "Retirer")],
     previewKey: JSON.stringify([an, S.tx.v, S.status.w, S.status.txt]),
     preview: () => [h("span", { class: "chip" }, d.s), animPreview(spec, previewText())],
     body: [
@@ -626,8 +627,8 @@ function animView() {
         row(h("span", { class: "label" }, "Par"), seg([[1, "Lettre"], [2, "Lettre (sans espaces)"], [3, "Mot"], [4, "Ligne"]], an.based, (v) => { an.based = v; render(); })),
         row(h("span", { class: "label" }, "Courbe"), seg(Object.keys(EASES).map((k) => [k, EASES[k].label]), an.ease || d.ease, (v) => setA("ease", v)))),
       h("div", { class: "hint" }, an.dir === 1
-        ? "L'animation démarre au point d'entrée du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."
-        : "L'animation se termine au point de sortie du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."),
+        ? "L'animation démarre au point d'entrée du calque. Elle s'ajoute comme un animateur de texte « LitFX » : tu peux la modifier ensuite dans la timeline."
+        : "L'animation se termine au point de sortie du calque. Elle s'ajoute comme un animateur de texte « LitFX » : tu peux la modifier ensuite dans la timeline."),
     ],
     secondary: [h("button", { class: "btn ghost", onclick: saveAnimPreset, "data-tip": "Enregistrer dans « Mes animations »" }, lbl("★ Enregistrer", "★"))],
     primary: { label: "Appliquer", disabled: !S.status.text, run: applyAnim },
@@ -672,7 +673,7 @@ function applyAnim(an, name) {
   const spec = buildSpec(an, name || (mine ? mine.name : animDef(an.id).t));
   return run(call("applyTextAnim", { spec }), (r) => `${spec.name} → ${plural(r.count, "calque")} texte` + (r.warn && r.warn.length ? " (certaines propriétés ignorées)" : "")).catch(() => {});
 }
-function removeAnims() { run(call("removeTextAnims"), (n) => n ? `${plural(n, "animation")} retirée${n > 1 ? "s" : ""}` : "Aucune animation LithFX sur la sélection").catch(() => {}); }
+function removeAnims() { run(call("removeTextAnims"), (n) => n ? `${plural(n, "animation")} retirée${n > 1 ? "s" : ""}` : "Aucune animation LitFX sur la sélection").catch(() => {}); }
 async function saveAnimPreset() {
   const d = animDef(S.an.id);
   const name = await modal({ title: "Enregistrer l'animation", text: "Elle apparaîtra dans « Mes animations » et dans Presets.", input: `${d.t} ${S.an.dir === 1 ? "in" : "out"} ${fmt(S.an.total)}s`, okLabel: "Enregistrer" });
@@ -1039,7 +1040,7 @@ function importPresets() {
 function setTool(k, v) { set()[k] = v; persist(); live(); }
 VIEWS.tools = {
   head: "Outils",
-  count: () => 6,
+  count: () => 7,
   search: false,
   list() {
     return [group("Timeline"),
@@ -1048,8 +1049,9 @@ VIEWS.tools = {
       group("Effets de calque"),
       item({ t: "Intro texte", s: "Clip dans le texte + tes 2 presets", on: S.sel.tools === "intro", onclick: () => { S.sel.tools = "intro"; render(); } }),
       item({ t: "Shake", s: "Secousse fluide + dézoom, qui s'éteint", on: S.sel.tools === "shake", onclick: () => { S.sel.tools = "shake"; render(); } }),
-      group("LithFX"),
+      group("LitFX"),
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
+      item({ t: "Apparence", s: "Classique ou LitFX, opaque ou glace", action: true, endIcon: ICON.play, keep: true, onclick: () => themeMenu() }),
       item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
   },
   main() {
@@ -1104,7 +1106,7 @@ function syncQuickTip() {
 function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
 
 // ---------------------------------------------------------------- INTRO TEXTE
-// choix d'un .ffx : parmi tes presets LithFX, ou n'importe quel fichier
+// choix d'un .ffx : parmi tes presets LitFX, ou n'importe quel fichier
 function ffxPicker(key, label) {
   const cur = tool(key), ffx = presetsOf("ffx").map(([p]) => p);
   const sel = h("select", { class: "input sel" });
@@ -1142,7 +1144,7 @@ function introView() {
       card(
         row(h("span", { class: "label" }, "Cache (track matte)"), seg([["alpha", "Alpha"], ["luma", "Luma"], ["alphaInv", "Alpha inv."], ["lumaInv", "Luma inv."]], tool("introMatte"), (v) => { setTool("introMatte", v); render(); })),
         row(h("span", { class: "label" }, "Nom de la précomp"), nameIn)),
-      h("div", { class: "hint" }, "Sélectionne ton calque texte et ton clip d'intro (si tu ne sélectionnes que le texte, LithFX prend le clip juste en dessous), puis « Créer l'intro ». Tes presets .ffx apparaissent dans la liste s'ils sont dans l'onglet Presets ; sinon « Parcourir… ». Un seul Ctrl/Cmd+Z annule tout."),
+      h("div", { class: "hint" }, "Sélectionne ton calque texte et ton clip d'intro (si tu ne sélectionnes que le texte, LitFX prend le clip juste en dessous), puis « Créer l'intro ». Tes presets .ffx apparaissent dans la liste s'ils sont dans l'onglet Presets ; sinon « Parcourir… ». Un seul Ctrl/Cmd+Z annule tout."),
     ],
     primary: { label: "Créer l'intro", disabled: !S.status.text, run: () => run(call("textIntro", { fxA: A, fxB: B, matte: tool("introMatte"), name: tool("introName") }), (r) => `Intro créée : « ${r.name} »`).catch(() => {}) },
   };
@@ -1154,7 +1156,7 @@ function shakeView() {
   return {
     title: "Shake",
     head: [h("button", { class: "pill", onclick: () => { shakeT0 = performance.now(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay })),
-           h("button", { class: "pill", onclick: () => run(call("removeShake"), (n) => n ? `Shake retiré de ${plural(n, "calque")}` : "Aucun shake LithFX sur la sélection").catch(() => {}), "data-tip": "Retire les shakes LithFX des calques sélectionnés" }, "Retirer")],
+           h("button", { class: "pill", onclick: () => run(call("removeShake"), (n) => n ? `Shake retiré de ${plural(n, "calque")}` : "Aucun shake LitFX sur la sélection").catch(() => {}), "data-tip": "Retire les shakes LitFX des calques sélectionnés" }, "Retirer")],
     previewKey: JSON.stringify(["shake", tool("shakeFrames"), tool("shakeAmp"), tool("shakeRot"), tool("shakeZoom"), tool("shakeFreq"), fps]),
     preview: shakePreview,
     body: [
@@ -1185,7 +1187,7 @@ function sNoise(x, sd) {
 function shakePreview() {
   const fps = S.status.fps || 25, F = tool("shakeFrames"), d = F / fps;
   const amp = tool("shakeAmp"), rot = tool("shakeRot"), zoom = tool("shakeZoom"), freq = tool("shakeFreq");
-  const card2 = h("div", { class: "shk-layer" }, "LithFX");
+  const card2 = h("div", { class: "shk-layer" }, "LitFX");
   const frame = h("div", { class: "shk-frame" }, card2);
   // courbe d'intensité (forte au début, 0 à la fin) + tête de lecture
   const W = 260, H = 56, ns = "http://www.w3.org/2000/svg";
@@ -1450,7 +1452,7 @@ function drawWave(cv) {
 }
 function musPreview() {
   const m = S.mus;
-  if (!m) return [h("div", { class: "empty" }, S.musBusy || "Importe ta musique dans la comp, puis « Analyser ».\nLithFX trouve le BPM, les temps, les temps forts et les drops.")];
+  if (!m) return [h("div", { class: "empty" }, S.musBusy || "Importe ta musique dans la comp, puis « Analyser ».\nLitFX trouve le BPM, les temps, les temps forts et les drops.")];
   const wrap = h("div", { class: "wave" });
   const cv = h("canvas", { class: "wavecv" }), ph = h("div", { class: "wph" }), tipEl = h("div", { class: "wtip" });
   wrap.append(cv, ph, tipEl);
@@ -1590,7 +1592,7 @@ async function installUpdate(u) {
 }
 async function askRepo() {
   const v = await modal({ title: "Source des mises à jour",
-    text: "Ton dépôt GitHub public qui contient LithFX, sous la forme pseudo/lithfx (ou juste ton pseudo).",
+    text: "Ton dépôt GitHub public qui contient LitFX, sous la forme pseudo/lithfx (ou juste ton pseudo).",
     input: updRepo() || "", okLabel: "Enregistrer" });
   if (v === null) return null;
   const repo = normRepo(v);
@@ -1609,7 +1611,7 @@ async function reloadWithUpdate() {
       toast("Recherche de mises à jour…");
       const u = await checkUpdate(repo);
       if (u.newer) {
-        toast(`Installation de LithFX ${u.info.version}…`);
+        toast(`Installation de LitFX ${u.info.version}…`);
         await installUpdate(u);
       } else {
         try { sessionStorage.setItem("lithfx.uptodate", "1"); } catch (e) { }
@@ -1630,7 +1632,7 @@ async function silentCheck() {
     S.update = u.newer ? u.info : null;
     const btn = $("#qReload");
     btn.classList.toggle("badge", !!u.newer);
-    btn.setAttribute("data-tip", u.newer ? `LithFX ${u.info.version} disponible — clique pour l'installer` : "Recharger (vérifie les mises à jour)");
+    btn.setAttribute("data-tip", u.newer ? `LitFX ${u.info.version} disponible — clique pour l'installer` : "Recharger (vérifie les mises à jour)");
     if (S.tab === "tools" && S.sel.tools === "update") render();
   } catch (e) { }
 }
@@ -1640,7 +1642,7 @@ function afterUpdateNotice() {
     if (raw) {
       localStorage.removeItem("lithfx.updated");
       const u = JSON.parse(raw);
-      modal({ title: `LithFX ${u.v} installé ✓`, text: (u.notes && u.notes.length ? "Nouveautés :\n• " + u.notes.join("\n• ") : "La mise à jour est installée.")
+      modal({ title: `LitFX ${u.v} installé ✓`, text: (u.notes && u.notes.length ? "Nouveautés :\n• " + u.notes.join("\n• ") : "La mise à jour est installée.")
         + (u.restart ? "\n\nCette version modifie la configuration de l'extension : relance After Effects une fois." : ""), okLabel: "Super" });
       return;
     }
@@ -1652,7 +1654,7 @@ function updateView() {
   return {
     title: "Mises à jour",
     previewKey: JSON.stringify([repo, up && up.version]),
-    preview: () => [h("span", { class: "chip" }, "LithFX"), h("div", { class: "upd" },
+    preview: () => [h("span", { class: "chip" }, "LitFX"), h("div", { class: "upd" },
       h("div", { class: "big" }, VERSION), h("div", { class: "hint" }, up ? `Nouvelle version disponible : ${up.version}` : (repo ? "Version installée" : "Mises à jour automatiques non configurées")))],
     body: [card(
       row(h("span", { class: "label" }, "Dépôt GitHub"), h("code", { class: "bez" }, repo || "non configuré")),
@@ -1683,7 +1685,7 @@ function renderSetupBanner() {
   const old = $("#setupBanner"); if (old) old.remove();
   if (!S.setup || S.setup.canWrite) return;
   const b = h("div", { id: "setupBanner", class: "banner" },
-    h("span", null, "LithFX ne peut pas enregistrer de fichiers : presets et mises à jour bloqués."),
+    h("span", null, "LitFX ne peut pas enregistrer de fichiers : presets et mises à jour bloqués."),
     h("button", { class: "pill sm", onclick: () => showOnboarding(1) }, "Corriger"));
   $(".main").prepend(b);
 }
@@ -1704,7 +1706,7 @@ async function showOnboarding(step) {
     root.innerHTML = "";
     let body;
     if (cur === 0) {
-      body = [h("h2", null, "Bienvenue dans LithFX"),
+      body = [h("h2", null, "Bienvenue dans LitFX"),
         h("p", null, "Tout passe par les onglets en haut. Sélectionne tes calques dans After Effects, règle, puis « Appliquer » (en bas à droite)."),
         h("div", { class: "tour" }, TOUR.map(([ic, t, d]) => h("div", { class: "tour-i" }, h("span", { class: "tour-ic", html: ic }), h("div", null, h("b", null, t), h("span", null, d))))),
         h("p", { class: "small" }, "Les 3 boutons ronds en haut à droite : calque d'effets / nul, enchaîner les clips, et Recharger (qui installe aussi les mises à jour).")];
@@ -1734,6 +1736,32 @@ async function showOnboarding(step) {
   if (!S.setup) await checkSetup();
   draw();
   testNet();
+}
+
+// ============================================================ apparence (Classique / LitFX, opaque / glace)
+function applyTheme() {
+  const t = set().theme || "classic", g = set().glass ? "1" : "0", root = document.documentElement;
+  root.setAttribute("data-theme", t); root.setAttribute("data-glass", g);
+  try { localStorage.setItem("lithfx.theme", t); localStorage.setItem("lithfx.glass", g); } catch (e) { }
+}
+function themeMenu() {
+  const old = $("#themePop"); if (old) { old.remove(); return; }
+  const pop = h("div", { id: "themePop", class: "themepop" });
+  const draw = () => {
+    const t = set().theme || "classic";
+    pop.innerHTML = "";
+    const tile = (id, name, sub) => h("button", { class: "th " + id + (t === id ? " on" : ""), onclick: () => { set().theme = id; persist(); applyTheme(); draw(); } },
+      h("div", { class: "mini " + id }, h("i"), h("i")), h("b", null, name), h("small", null, sub));
+    pop.append(h("h3", null, "Apparence"), h("div", { class: "themes" }, tile("classic", "Classique", "Douce, arrondie"), tile("lit", "LitFX", "Neutre, minimaliste")));
+    if (t === "lit") {
+      pop.append(h("h3", null, "Matière"), seg([[false, "Opaque"], [true, "Glace"]], !!set().glass, (v) => { set().glass = v; persist(); applyTheme(); }));
+    }
+  };
+  draw();
+  document.body.append(pop);
+  setTimeout(() => document.addEventListener("mousedown", function off(e) {
+    if (!pop.contains(e.target) && e.target.closest("#qTheme") === null) { pop.remove(); document.removeEventListener("mousedown", off); }
+  }), 0);
 }
 
 // ============================================================ rendu
@@ -1834,8 +1862,10 @@ function pollNow() {
 
 // ============================================================ démarrage
 async function init() {
+  $("#qTheme").innerHTML = ICON.theme;
+  $("#qTheme").onclick = themeMenu;
   $("#qAdj").innerHTML = ICON.adj; $("#qSeq").innerHTML = ICON.seq; $("#qReload").innerHTML = ICON.reload;
-  $("#verText").textContent = "LithFX " + VERSION;
+  $("#verText").textContent = "LitFX " + VERSION;
   applyLayout();
   $("#picker").onclick = () => openDrawer();
   $("#sideClose").onclick = () => openDrawer(false);
@@ -1859,6 +1889,7 @@ async function init() {
   try { S.data = await call("loadData"); } catch (e) { toast(e.message, true); }
   if (!S.data.settings) S.data.settings = {};
   if (!S.data.presets) S.data.presets = [];
+  applyTheme();
   if (set().uiTab && VIEWS[set().uiTab]) S.tab = set().uiTab;
   try { S.status = await call("status"); setConn(true); $("#compName").textContent = S.status.comp || "Aucune comp"; } catch (e) { setConn(false); }
   render();

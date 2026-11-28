@@ -374,16 +374,17 @@ html.tiny .ballbox { display: none; }
 html.tiny .main-head { padding: 6px 14px; }
 
 /* ---------- TRÈS ÉTROIT : barre du haut minimale ---------- */
-@media (max-width: 440px) {
+@media (max-width: 480px) {
   .logo { display: none; }
-  .tab { width: 34px; height: 32px; }
-  .iconbtn { width: 32px; height: 32px; }
+  .tab { width: 31px; height: 32px; }
+  .iconbtn { width: 30px; height: 30px; }
   .topbar { gap: 6px; padding: 8px; }
-  .quick { gap: 4px; }
+  .quick { gap: 3px; }
+  .tabs { padding: 3px; gap: 1px; }
 }
-@media (max-width: 360px) {
-  .tab { width: 30px; }
-  .iconbtn { width: 28px; height: 28px; }
+@media (max-width: 380px) {
+  .tab { width: 27px; }
+  .iconbtn { width: 26px; height: 26px; }
   .topbar { gap: 4px; padding: 6px; }
   .tabs { padding: 2px; gap: 0; }
 }
@@ -493,3 +494,142 @@ ul.notes { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.6
 select.sel { max-width: 260px; height: 32px; cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 28px;
   background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a7a7af' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
 select.sel option { background: #26262a; color: var(--text); }
+
+
+/* ===================================================================== APPARENCE « LitFX »
+   Neutre et minimaliste, esprit edits Valo. Lithium : noir profond, blanc cassé, argent,
+   une seule couleur d'accent (le rouge-carmin de la flamme du lithium). Angles nets. */
+html[data-theme="lit"] {
+  --bg: #0b0c0e; --bar: #0e0f12; --side: #0e0f12; --main: #0c0d0f; --card: #131519; --field: #0a0b0d;
+  --line: #1d2025; --line-2: #2a2e35; --text: #ece8e1; --text-2: #9a9da3; --text-3: #5d6169;
+  --accent: #ff4655; --accent-hi: #ff5d6a; --accent-lo: #e23446; --green: #3ddc97; --orange: #ffb347;
+  --r-lg: 6px; --r-md: 4px;
+  --disp: "Barlow Condensed", "Rajdhani", "Arial Narrow", "Segoe UI", sans-serif;
+  font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", -apple-system, sans-serif;
+}
+html[data-theme="lit"] body { letter-spacing: .005em; }
+/* logo : la case du lithium */
+html[data-theme="lit"] .logo { width: 38px; height: 38px; border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); position: relative; }
+html[data-theme="lit"] .logo svg { display: none; }
+html[data-theme="lit"] .logo::before { content: "3"; position: absolute; top: 3px; left: 5px; font: 600 8px var(--mono); color: var(--text-3); }
+html[data-theme="lit"] .logo::after { content: "Li"; font: 700 17px/1 var(--disp); color: var(--text); margin-top: 6px; letter-spacing: .02em; }
+/* onglets : soulignés, pas de pastille */
+html[data-theme="lit"] .tabs { border-radius: 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); padding: 3px; }
+html[data-theme="lit"] .tab { border-radius: 3px; position: relative; color: var(--text-2); }
+html[data-theme="lit"] .tab:hover { background: rgba(236,232,225,.05); color: var(--text); }
+html[data-theme="lit"] .tab.on { background: rgba(236,232,225,.07); color: var(--text); box-shadow: none; }
+html[data-theme="lit"] .tab.on::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 2px; height: 2px; background: var(--accent); }
+html[data-theme="lit"] .iconbtn { border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-2); }
+html[data-theme="lit"] .iconbtn:hover { background: rgba(236,232,225,.06); color: var(--text); }
+html[data-theme="lit"] .iconbtn.badge::after { box-shadow: 0 0 0 2px var(--bar); }
+/* titres : condensé, capitales */
+html[data-theme="lit"] .side-head, html[data-theme="lit"] .group, html[data-theme="lit"] .chip, html[data-theme="lit"] .demo-l {
+  font-family: var(--disp); letter-spacing: .18em; font-weight: 600; }
+html[data-theme="lit"] .main-head h1 { font-family: var(--disp); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; font-size: 22px; }
+html[data-theme="lit"] .modal h2 { font-family: var(--disp); text-transform: uppercase; letter-spacing: .05em; }
+/* liste : sobre, barre d'accent à gauche */
+html[data-theme="lit"] .item { border-radius: 3px; }
+html[data-theme="lit"] .item::before { width: 4px; height: 4px; border-radius: 0; background: var(--text-3); margin-top: -2px; }
+html[data-theme="lit"] .item:hover { background: rgba(236,232,225,.04); }
+html[data-theme="lit"] .item.on { background: rgba(255,70,85,.07); box-shadow: inset 2px 0 0 var(--accent); }
+html[data-theme="lit"] .item.on::before { background: var(--accent); }
+html[data-theme="lit"] .item.on .s { color: var(--text-2); }
+html[data-theme="lit"] .item .end.star.fav, html[data-theme="lit"] .item.on .end.star.fav { color: var(--accent); }
+html[data-theme="lit"] .item .end.curveicon, html[data-theme="lit"] .item.on .end.curveicon { color: var(--text-2); }
+html[data-theme="lit"] .side-search { border-radius: 3px; }
+/* surfaces */
+html[data-theme="lit"] .card, html[data-theme="lit"] .preview { border-radius: var(--r-lg); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-theme="lit"] .pill { border-radius: 3px; }
+html[data-theme="lit"] .num, html[data-theme="lit"] .input, html[data-theme="lit"] textarea, html[data-theme="lit"] select.sel { border-radius: 3px; }
+/* contrôles : sélection en blanc cassé, l'accent rouge est réservé à l'action */
+html[data-theme="lit"] .seg { border-radius: 4px; background: var(--field); }
+html[data-theme="lit"] .seg button { border-radius: 2px; color: var(--text-2); }
+html[data-theme="lit"] .seg button:hover { background: rgba(236,232,225,.05); }
+html[data-theme="lit"] .seg button.on { background: var(--text); color: #0b0c0e; box-shadow: none; font-weight: 600; }
+html[data-theme="lit"] .switch { border-radius: 3px; background: #2a2e35; }
+html[data-theme="lit"] .switch::after { border-radius: 2px; box-shadow: none; }
+html[data-theme="lit"] .switch.on { background: var(--accent); }
+html[data-theme="lit"] input[type=range] { height: 2px; border-radius: 0;
+  background: linear-gradient(to right, var(--text) 0, var(--text) var(--p, 0%), #2a2e35 var(--p, 0%), #2a2e35 100%); }
+html[data-theme="lit"] input[type=range].unset { background: #2a2e35; }
+html[data-theme="lit"] input[type=range]::-webkit-slider-thumb { width: 6px; height: 18px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 3px var(--bg); }
+html[data-theme="lit"] .btn { border-radius: 3px; font-family: var(--disp); text-transform: uppercase; letter-spacing: .1em; font-weight: 700; font-size: 15px; }
+html[data-theme="lit"] .btn.primary { background: var(--accent); box-shadow: none; }
+html[data-theme="lit"] .btn.primary:hover:not(:disabled) { background: var(--accent-hi); }
+html[data-theme="lit"] .btn.primary:disabled { background: #22252b; color: var(--text-3); }
+html[data-theme="lit"] .btn.ghost { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 13.5px; }
+html[data-theme="lit"] .statusbar { font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+html[data-theme="lit"] .statusbar .dot { border-radius: 1px; width: 7px; height: 7px; }
+html[data-theme="lit"] .toast, html[data-theme="lit"] .modal, html[data-theme="lit"] .tip, html[data-theme="lit"] .pop { border-radius: 4px; }
+html[data-theme="lit"] .frame .layer, html[data-theme="lit"] .sq, html[data-theme="lit"] .shk-layer {
+  background: linear-gradient(135deg, #2a2e35, #ece8e1 160%); color: #0b0c0e; box-shadow: none; }
+html[data-theme="lit"] .ball { background: var(--text); box-shadow: none; border-radius: 3px; }
+html[data-theme="lit"] .tl .bar.blue, html[data-theme="lit"] .step .n { background: var(--accent); }
+html[data-theme="lit"] svg.curve path.c { stroke: var(--text); filter: none; }
+html[data-theme="lit"] svg.curve .hd { stroke: var(--accent); }
+html[data-theme="lit"] .tour-ic { border-radius: 3px; }
+
+/* ---------------------------------------------------------------- matière « Glace » (liquid glass) */
+html[data-theme="lit"][data-glass="1"] body { background: #07080a; }
+html[data-theme="lit"][data-glass="1"] #app { position: relative; isolation: isolate; background: transparent; }
+html[data-theme="lit"][data-glass="1"] #app::before { content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(30% 28% at 62% 30%, rgba(255,70,85,.42), transparent 70%),
+    radial-gradient(26% 26% at 22% 30%, rgba(255,70,85,.22), transparent 70%),
+    radial-gradient(32% 30% at 78% 78%, rgba(120,160,255,.32), transparent 70%),
+    radial-gradient(26% 24% at 40% 70%, rgba(236,232,225,.16), transparent 70%),
+    radial-gradient(22% 22% at 90% 18%, rgba(236,232,225,.12), transparent 70%);
+  filter: blur(34px); animation: litDrift 26s ease-in-out infinite alternate; }
+@keyframes litDrift { 0% { transform: translate(0,0) scale(1); } 50% { transform: translate(3%,-2%) scale(1.05); } 100% { transform: translate(-2%,3%) scale(1); } }
+html[data-theme="lit"][data-glass="1"] .body, html[data-theme="lit"][data-glass="1"] .main, html[data-theme="lit"][data-glass="1"] .main-scroll { background: transparent; }
+/* la matière verre : translucide, dépolie, reflet en haut, bord lumineux */
+html[data-theme="lit"][data-glass="1"] .topbar, html[data-theme="lit"][data-glass="1"] .sidebar,
+html[data-theme="lit"][data-glass="1"] .actionbar, html[data-theme="lit"][data-glass="1"] .statusbar {
+  background: rgba(14,15,18,.30); backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border-color: rgba(236,232,225,.07); }
+html[data-theme="lit"][data-glass="1"] .card, html[data-theme="lit"][data-glass="1"] .preview,
+html[data-theme="lit"][data-glass="1"] .modal, html[data-theme="lit"][data-glass="1"] .toast, html[data-theme="lit"][data-glass="1"] .pop,
+html[data-theme="lit"][data-glass="1"] .themepop {
+  border-radius: 10px;
+  background: linear-gradient(140deg, rgba(255,255,255,.12), rgba(255,255,255,.03) 38%, rgba(255,255,255,.015) 62%, rgba(255,255,255,.07));
+  backdrop-filter: blur(20px) saturate(190%); -webkit-backdrop-filter: blur(20px) saturate(190%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.35); }
+html[data-theme="lit"][data-glass="1"] .preview { background: linear-gradient(140deg, rgba(255,255,255,.07), rgba(255,255,255,.02) 50%, rgba(255,255,255,.05)); }
+html[data-theme="lit"][data-glass="1"] .tabs, html[data-theme="lit"][data-glass="1"] .iconbtn, html[data-theme="lit"][data-glass="1"] .pill,
+html[data-theme="lit"][data-glass="1"] .seg, html[data-theme="lit"][data-glass="1"] .side-search, html[data-theme="lit"][data-glass="1"] .num,
+html[data-theme="lit"][data-glass="1"] .input, html[data-theme="lit"][data-glass="1"] textarea, html[data-theme="lit"][data-glass="1"] select.sel,
+html[data-theme="lit"][data-glass="1"] .btn.ghost {
+  background-color: rgba(255,255,255,.05); border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.07); }
+html[data-theme="lit"][data-glass="1"] .seg button, html[data-theme="lit"][data-glass="1"] .tab { border-radius: 6px; }
+html[data-theme="lit"][data-glass="1"] .seg button.on { background: rgba(236,232,225,.92); }
+html[data-theme="lit"][data-glass="1"] .item { border-radius: 8px; }
+html[data-theme="lit"][data-glass="1"] .item.on { background: linear-gradient(140deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), inset 2px 0 0 var(--accent); }
+html[data-theme="lit"][data-glass="1"] .btn { border-radius: 8px; }
+html[data-theme="lit"][data-glass="1"] .btn.primary { background: linear-gradient(180deg, rgba(255,93,106,.95), rgba(226,52,70,.92)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px -6px rgba(255,70,85,.6); }
+html[data-theme="lit"][data-glass="1"] .switch { border-radius: 999px; background: rgba(255,255,255,.12); }
+html[data-theme="lit"][data-glass="1"] .switch::after { border-radius: 50%; }
+html[data-theme="lit"][data-glass="1"] .switch.on { background: var(--accent); }
+html[data-theme="lit"][data-glass="1"] .frame, html[data-theme="lit"][data-glass="1"] .wavecv, html[data-theme="lit"][data-glass="1"] .burnbox,
+html[data-theme="lit"][data-glass="1"] .shk-frame, html[data-theme="lit"][data-glass="1"] .track, html[data-theme="lit"][data-glass="1"] .sqbox,
+html[data-theme="lit"][data-glass="1"] .fxrow, html[data-theme="lit"][data-glass="1"] .step, html[data-theme="lit"][data-glass="1"] .chk {
+  background-color: rgba(0,0,0,.25); border-radius: 8px; }
+html[data-theme="lit"][data-glass="1"] svg.curve .box { fill: rgba(0,0,0,.25); }
+html[data-theme="lit"][data-glass="1"] .modal-bg { background: rgba(0,0,0,.35); backdrop-filter: blur(4px); }
+
+/* ---------------------------------------------------------------- choix de l'apparence */
+.themepop { position: fixed; z-index: 80; top: 56px; right: 10px; width: 290px; max-width: calc(100vw - 20px); padding: 14px; border-radius: 14px;
+  background: #222226; box-shadow: 0 0 0 1px var(--line-2), 0 20px 50px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 12px; }
+.themepop h3 { margin: 0; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+.themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.th { border: 0; padding: 8px; border-radius: 10px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer;
+  display: flex; flex-direction: column; gap: 8px; text-align: left; color: var(--text); }
+.th.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.th b { font-size: 13px; font-weight: 600; }
+.th small { color: var(--text-3); font-size: 11px; }
+.th .mini { height: 54px; border-radius: 6px; display: grid; grid-template-columns: 30% 1fr; gap: 4px; padding: 5px; }
+.th .mini i { display: block; border-radius: 3px; }
+.mini.classic { background: #161618; } .mini.classic i:first-child { background: linear-gradient(180deg, #3d9dff, #0a6cff); } .mini.classic i:last-child { background: #232326; }
+.mini.lit { background: #0b0c0e; } .mini.lit i:first-child { background: #131519; box-shadow: inset 2px 0 0 #ff4655; border-radius: 1px; } .mini.lit i:last-child { background: #131519; border-radius: 1px; }
+.th.lit b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+html[data-theme="lit"] .themepop { border-radius: 6px; }

@@ -1,11 +1,14 @@
 {
-  "version": "3.2",
+  "version": "3.3",
   "notes": [
-    "Outils : « Intro texte » — copie le clip d'intro au-dessus du texte, le cache avec le texte, applique ton 1er preset, précompose, puis applique ton 2e preset, en un clic",
-    "Choix des 2 presets .ffx parmi tes presets LithFX (ou n'importe quel fichier), type de cache Alpha / Luma / inversé"
+    "Nouveau nom affiché : LitFX (menu Fenêtre > Extensions > LitFX après redémarrage d'After Effects)",
+    "Bouton Apparence (en haut à droite) : Classique ou LitFX — neutre, minimaliste, esprit edits Valo",
+    "Apparence LitFX en Opaque ou Glace (liquid glass : panneaux translucides dépolis, reflets, lumière en fond)"
   ],
-  "restart": false,
+  "restart": true,
   "files": [
+    "CSXS/manifest.xml",
+    "index.html",
     "css/style.css",
     "js/main.js",
     "jsx/host.jsx"

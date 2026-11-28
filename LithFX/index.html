@@ -3,8 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>LithFX</title>
+  <title>LitFX</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
   <script>
+    // Apparence choisie, appliquée avant l'affichage (pas de flash)
+    (function () {
+      try {
+        var t = localStorage.getItem("lithfx.theme"), g = localStorage.getItem("lithfx.glass");
+        if (t) document.documentElement.setAttribute("data-theme", t);
+        if (g) document.documentElement.setAttribute("data-glass", g);
+      } catch (e) { }
+    })();
     // Charge le CSS et le JS avec un paramètre unique : « Recharger » prend toujours la dernière version.
     (function () {
       var v = Date.now();
@@ -16,7 +26,7 @@
 <body>
   <div id="app">
     <header class="topbar">
-      <div class="logo" title="LithFX">
+      <div class="logo" title="LitFX">
         <svg viewBox="0 0 24 24" width="22" height="22"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cb8ff"/><stop offset="1" stop-color="#5b4bff"/></linearGradient></defs><path d="M12 2.5l7.5 4.6v9.8L12 21.5l-7.5-4.6V7.1z" fill="url(#lg)"/><path d="M12 2.5v19M4.5 7.1l7.5 4.6 7.5-4.6" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1"/></svg>
       </div>
       <nav class="tabs" id="tabs"></nav>
@@ -24,7 +34,8 @@
       <div class="quick">
         <button class="iconbtn" id="qAdj" data-tip="Calque d'effets sur la sélection"></button>
         <button class="iconbtn" id="qSeq" data-tip="Enchaîner les clips sélectionnés"></button>
-        <button class="iconbtn" id="qReload" data-tip="Recharger LithFX"></button>
+        <button class="iconbtn" id="qTheme" data-tip="Apparence"></button>
+        <button class="iconbtn" id="qReload" data-tip="Recharger LitFX"></button>
       </div>
     </header>
 
@@ -56,7 +67,7 @@
       <span class="dot" id="connDot"></span><span id="connText">Connexion…</span>
       <span class="sep">·</span><span id="compName" class="ellipsis">Aucune comp</span>
       <span class="spacer"></span>
-      <span id="verText">LithFX</span><span class="sep">·</span><span>After Effects</span>
+      <span id="verText">LitFX</span><span class="sep">·</span><span>After Effects</span>
     </footer>
   </div>
 

@@ -668,3 +668,17 @@ html[data-theme="lit"] .themepop { border-radius: 16px; background: #1c1c20; } h
 #mainBody.enter > *:nth-child(n+4) { animation-delay: .09s; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 html[data-anim="0"] #mainBody.enter > * { animation: none; }
+
+/* images clés */
+.keyctl { display: inline-flex; align-items: center; gap: 1px; margin-left: 8px; padding: 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.kbtn { border: 0; background: transparent; color: var(--text-3); width: 22px; height: 22px; border-radius: 6px; cursor: pointer; display: grid; place-items: center; font-size: 15px; line-height: 1; padding: 0; }
+.kbtn:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.kbtn.dia svg path { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.kbtn.dia.has { color: var(--text-2); }
+.kbtn.dia.on { color: var(--accent); }
+.kbtn.dia.on svg path { fill: currentColor; }
+.kbtn.dia:active { transform: scale(.88); }
+.dia-ic svg { display: block; } .dia-ic svg path { fill: currentColor; }
+.slider .valbox { align-items: center; }
+html[data-theme="lit"] .kbtn.dia.on svg { filter: drop-shadow(0 0 4px rgba(255,62,165,.8)); }
+html.compact .keyctl { margin-left: 4px; }

@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.6";
+const VERSION = "3.7";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -138,7 +138,7 @@ function parseNum(v) { v = String(v).trim().replace(",", "."); if (v === "") ret
 const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
 
 // ---------- composants
-function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, dirty, softMax = true }) {
+function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, dirty, softMax = true, extra = null }) {
   const lab = h("span", { class: "label" + (dirty && dirty() ? " dirty" : "") }, h("span", { class: "mod" }), text);
   const range = h("input", { type: "range", min, max, step });
   const box = h("input", { type: "text", spellcheck: "false", placeholder: "—" });
@@ -156,7 +156,7 @@ function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, di
   box.addEventListener("change", () => { const n = parseNum(box.value); if (n !== null) setV(softMax ? n : Math.max(min, Math.min(max, n))); paint(); });
   box.addEventListener("keydown", (e) => { if (e.key === "Enter") box.blur(); });
   paint();
-  const el = h("div", { class: "slider" }, h("div", { class: "top" }, lab, h("span", { class: "valbox" }, box, unit ? h("span", { class: "unit" }, unit) : null)), range);
+  const el = h("div", { class: "slider" }, h("div", { class: "top" }, lab, h("span", { class: "valbox" }, box, unit ? h("span", { class: "unit" }, unit) : null, extra)), range);
   el.paint = paint;
   return el;
 }
@@ -285,6 +285,52 @@ function bezierFn(x1, y1, x2, y2) {
   };
 }
 
+// ---------- images clés : ‹ ◆ › (précédente, poser / supprimer, suivante)
+const KF_VALS = { a: ["ax", "ay"], p: ["px", "py"], s: ["sx", "sy"], r: ["r"], o: ["o"] };
+const DIAMOND = '<svg viewBox="0 0 12 12" width="11" height="11"><path d="M6 1l5 5-5 5-5-5z"/></svg>';
+function keyCtl(k) {
+  const nav = (dir) => h("button", { class: "kbtn nav", "data-tip": dir < 0 ? "Clé précédente" : "Clé suivante", onclick: () => keyNav(k, dir) }, dir < 0 ? "‹" : "›");
+  const dia = h("button", { class: "kbtn dia", "data-k": k, "data-tip": "Poser / supprimer une clé ici", html: DIAMOND, onclick: () => keyToggle(k) });
+  return h("span", { class: "keyctl" }, nav(-1), dia, nav(1));
+}
+function paintKeys() {
+  const kf = S.status.kf || {};
+  document.querySelectorAll(".kbtn.dia").forEach((b) => {
+    const k = b.getAttribute("data-k"), st = k === "all" ? null : kf[k];
+    b.classList.toggle("on", !!(st && st[1]));
+    b.classList.toggle("has", !!(st && st[0] && !st[1]));
+  });
+}
+function keyPayload(k) {
+  const v = S.tf.v, d = S.tf.dirty, out = {}, ks = k === "all" ? Object.keys(KF_VALS) : [k];
+  ks.forEach((kk) => KF_VALS[kk].forEach((n) => { if (d[n] && v[n] !== undefined) out[n] = v[n]; }));
+  return out;
+}
+function keyToggle(k) {
+  const vals = keyPayload(k);
+  run(call("keyframe", { prop: k, action: k === "all" ? "add" : "toggle", v: vals }), (r) => (r.mode === "add" ? `Clé posée` : `Clé supprimée`) + (r.count > 1 ? ` (${r.count})` : ""))
+    .then(() => { Object.keys(vals).forEach((n) => delete S.tf.dirty[n]); if (Object.keys(vals).length) renderMain(); }).catch(() => {});
+}
+function keyNav(k, dir) {
+  run(call("keyNav", { prop: k, dir })).then((t) => { S.status.time = t; followLayer(true); }).catch(() => {});
+}
+// les champs suivent le calque (temps courant / calque sélectionné) tant que rien n'est en cours de modification
+let followKey = "";
+function followLayer(force) {
+  if (S.tab !== "props" || S.sel.props !== "transform" || !S.status.sel) return;
+  if (Object.keys(S.tf.dirty).length) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") && $("#mainBody").contains(ae)) return;
+  const key = `${S.status.ln}|${Math.round((S.status.time || 0) * 1000)}`;
+  if (!force && key === followKey) return;
+  followKey = key;
+  call("readTransform").then((r) => {
+    if (Object.keys(S.tf.dirty).length) return;
+    S.tf.v = r;
+    if (S.tab === "props" && S.sel.props === "transform") renderMain();
+  }).catch(() => {});
+}
+
 // ============================================================ onglets
 const TABS = [
   { id: "props", title: "Propriétés", icon: ICON.move },
@@ -336,20 +382,21 @@ VIEWS.props = {
     return {
       title: "Transformation",
       head: [h("button", { class: "pill", onclick: readTransform, "data-tip": "Lire les valeurs du calque sélectionné" }, lbl("Lire le calque", "Lire")),
-             h("button", { class: "pill", onclick: () => { S.tf.v = {}; S.tf.dirty = {}; render(); } }, "Vider")],
+             h("button", { class: "pill", onclick: () => keyToggle("all"), "data-tip": "Poser une clé sur les 5 propriétés au temps courant" }, h("span", { class: "dia-ic", html: DIAMOND }), lbl("Clé partout", "")),
+             h("button", { class: "pill", onclick: () => { S.tf.v = {}; S.tf.dirty = {}; followKey = ""; render(); } }, "Vider")],
       previewKey: JSON.stringify([v, S.status.w, S.status.h]),
       preview: transformPreview,
       body: [
         card(
-          row(label("Ancrage", d.ax || d.ay), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("ax"), h("span", { class: "axis" }, "Y"), numField("ay"))),
-          row(label("Position", d.px || d.py), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("px"), h("span", { class: "axis" }, "Y"), numField("py")))),
+          row(label("Ancrage", d.ax || d.ay), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("ax"), h("span", { class: "axis" }, "Y"), numField("ay"), keyCtl("a"))),
+          row(label("Position", d.px || d.py), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("px"), h("span", { class: "axis" }, "Y"), numField("py"), keyCtl("p")))),
         card(
           row(h("span", { class: "label" }, "Lier X / Y"), sw(tf.link, (on) => { tf.link = on; render(); })),
-          slider({ label: tf.link ? "Échelle" : "Échelle X", min: 0, max: 400, unit: "%", get: () => v.sx, set: (n) => { setK("sx", n); if (tf.link) setK("sy", n); }, dirty: () => d.sx }),
+          slider({ label: tf.link ? "Échelle" : "Échelle X", min: 0, max: 400, unit: "%", get: () => v.sx, set: (n) => { setK("sx", n); if (tf.link) setK("sy", n); }, dirty: () => d.sx, extra: keyCtl("s") }),
           tf.link ? null : slider({ label: "Échelle Y", min: 0, max: 400, unit: "%", get: () => v.sy, set: (n) => setK("sy", n), dirty: () => d.sy }),
-          slider({ label: "Rotation", min: -180, max: 180, unit: "°", get: () => v.r, set: (n) => setK("r", n), dirty: () => d.r }),
-          slider({ label: "Opacité", min: 0, max: 100, unit: "%", get: () => v.o, set: (n) => setK("o", n), dirty: () => d.o, softMax: false })),
-        h("div", { class: "hint" }, "Seules les valeurs modifiées (repère de couleur à côté du nom) sont appliquées. Si la propriété a des images clés, une clé est posée au temps courant."),
+          slider({ label: "Rotation", min: -180, max: 180, unit: "°", get: () => v.r, set: (n) => setK("r", n), dirty: () => d.r, extra: keyCtl("r") }),
+          slider({ label: "Opacité", min: 0, max: 100, unit: "%", get: () => v.o, set: (n) => setK("o", n), dirty: () => d.o, softMax: false, extra: keyCtl("o") })),
+        h("div", { class: "hint" }, "◆ pose une clé au temps courant (avec la valeur du panneau si tu l'as modifiée, sinon celle du calque) ; re-clic sur ◆ plein = supprimer. ‹ › vont à la clé précédente / suivante. Les champs suivent le calque et le temps tant que tu ne modifies rien. « Appliquer » n'applique que les valeurs modifiées (repère de couleur)."),
       ],
       primary: { label: nDirty ? `Appliquer · ${nDirty}` : "Appliquer", disabled: !nDirty || !S.status.sel,
         run: () => {
@@ -1847,6 +1894,8 @@ function renderMain() {
   body.scrollTop = st;
   fitPreview();
   renderActions();
+  paintKeys();
+  followLayer(false);
 }
 function renderActions() {
   const a = $("#actions"); a.innerHTML = "";
@@ -1898,7 +1947,7 @@ function pollNow() {
     const changed = JSON.stringify(st) !== JSON.stringify(S.status);
     S.status = st;
     $("#compName").textContent = st.comp || "Aucune comp";
-    if (changed && current) live();
+    if (changed && current) { live(); paintKeys(); followLayer(false); }
   }).catch(() => { pollBusy = false; setConn(false); });
 }
 

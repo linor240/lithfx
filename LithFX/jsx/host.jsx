@@ -118,7 +118,12 @@
                 if (p.propertyType === PropertyType.PROPERTY && p.numKeys > 0) { var sk = p.selectedKeys; if (sk) keys += sk.length; }
             }
         } catch (e) { }
-        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration };
+        var kf = null, ln = "";
+        if (s.length) {
+            ln = s[0].index + ":" + s[0].name;
+            try { kf = {}; for (var kk in KP) { var ps = kprops(s[0], kk); kf[kk] = ps.length ? [ps[0].numKeys, keyAt(ps[0], c.time, c.frameDuration) ? 1 : 0] : [0, 0]; } } catch (e) { kf = null; }
+        }
+        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration, kf: kf, ln: ln };
     };
 
     // ------------------------------------------------------------------ propriétés
@@ -1052,5 +1057,79 @@
             return { name: P.name, clip: clip.name, text: text.name };
         });
     };
-    FK.version = "3.2";
+
+    // ------------------------------------------------------------------ images clés depuis le panneau
+    var KP = { a: "ADBE Anchor Point", p: "ADBE Position", s: "ADBE Scale", r: "ADBE Rotate Z", o: "ADBE Opacity" };
+    var KV = { a: ["ax", "ay"], p: ["px", "py"], s: ["sx", "sy"], r: ["r"], o: ["o"] };
+    function kprops(L, k) {
+        var tr = L.property("ADBE Transform Group");
+        if (!tr) return [];
+        if (k === "p") {
+            var p = tr.property("ADBE Position");
+            if (!p) return [];
+            return p.dimensionsSeparated ? [tr.property("ADBE Position_0"), tr.property("ADBE Position_1")] : [p];
+        }
+        var q = tr.property(KP[k]);
+        return q ? [q] : [];
+    }
+    function keyAt(p, t, fr) {
+        if (!p || !p.numKeys) return 0;
+        var i = p.nearestKeyIndex(t);
+        return Math.abs(p.keyTime(i) - t) < fr / 2 ? i : 0;
+    }
+    // valeur de la clé : celle du panneau si elle a été modifiée, sinon celle du calque
+    function keyValue(p, k, t, v, dim) {
+        var cur = p.valueAtTime(t, false), names = KV[k];
+        if (!v) return cur;
+        if (typeof cur === "number") {
+            var nm = dim === undefined ? names[0] : names[dim];
+            return has(v, nm) ? (k === "o" ? Math.max(0, Math.min(100, v[nm])) : v[nm]) : cur;
+        }
+        var out = cur.slice();
+        for (var d = 0; d < names.length && d < out.length; d++) if (has(v, names[d])) out[d] = v[names[d]];
+        return out;
+    }
+    API.keyframe = function (a) {
+        var c = comp(), layers = selection(c), t = c.time, fr = c.frameDuration;
+        var ks = a.prop === "all" ? ["a", "p", "s", "r", "o"] : [a.prop], mode = a.action || "toggle";
+        if (mode === "toggle") {
+            var f = kprops(layers[0], ks[0])[0];
+            mode = f && keyAt(f, t, fr) ? "remove" : "add";
+        }
+        return undo(mode === "add" ? "Ajouter une clé" : "Supprimer la clé", function () {
+            var n = 0;
+            for (var i = 0; i < layers.length; i++) {
+                for (var j = 0; j < ks.length; j++) {
+                    var ps = kprops(layers[i], ks[j]);
+                    for (var q = 0; q < ps.length; q++) {
+                        var p = ps[q];
+                        if (!p || !p.canVaryOverTime) continue;
+                        if (mode === "add") { p.setValueAtTime(t, keyValue(p, ks[j], t, a.v, ps.length > 1 ? q : undefined)); n++; }
+                        else { var ki = keyAt(p, t, fr); if (ki) { p.removeKey(ki); n++; } }
+                    }
+                }
+            }
+            return { mode: mode, count: n };
+        });
+    };
+    API.keyNav = function (a) {
+        var c = comp(), layers = selection(c), t = c.time, fr = c.frameDuration, best = null;
+        var ks = a.prop ? [a.prop] : ["a", "p", "s", "r", "o"];
+        for (var i = 0; i < layers.length; i++) for (var j = 0; j < ks.length; j++) {
+            var ps = kprops(layers[i], ks[j]);
+            for (var q = 0; q < ps.length; q++) {
+                var p = ps[q];
+                for (var k = 1; p && k <= p.numKeys; k++) {
+                    var kt = p.keyTime(k);
+                    if (a.dir > 0 && kt > t + fr / 2 && (best === null || kt < best)) best = kt;
+                    if (a.dir < 0 && kt < t - fr / 2 && (best === null || kt > best)) best = kt;
+                }
+            }
+        }
+        if (best === null) throw new Error("Pas d'image clé " + (a.dir > 0 ? "après" : "avant") + " l'indicateur de temps.");
+        c.time = best;
+        return best;
+    };
+
+    FK.version = "3.7";
 })();

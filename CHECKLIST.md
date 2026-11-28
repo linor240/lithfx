@@ -21,6 +21,9 @@ Coche chaque ligne. Si quelque chose ne va pas, note le numéro et le message af
 - [ ] **1.2** Change l'échelle à 50 et la rotation à 45 > Appliquer : le calque change, **Ctrl/Cmd+Z annule en une fois**.
 - [ ] **1.3** Avec 2 calques sélectionnés, Appliquer modifie les deux.
 - [ ] **1.4** Sur le calque à images clés de position, change la position : une clé est ajoutée au temps courant.
+- [ ] **1.6** ◆ sur Position : une clé apparaît au temps courant ; le losange devient plein. Re-clic : la clé disparaît.
+- [ ] **1.7** Change l'échelle dans le panneau puis ◆ Échelle : la clé prend la valeur du panneau.
+- [ ] **1.8** ‹ › font sauter l'indicateur de temps d'une clé à l'autre ; les champs se mettent à jour.
 - [ ] **1.5** Actions rapides : Centrer l'ancrage (le calque ne bouge pas à l'écran), Centrer dans la comp, Réinitialiser, 3D, Flou de mouvement, Shy.
 
 ## 2. Texte : style

@@ -1,12 +1,14 @@
 {
-  "version": "3.6",
+  "version": "3.7",
   "notes": [
-    "Les transitions fonctionnent même si les effets d'animation sont désactivés dans Windows",
-    "Nouveau réglage Animations (Activées / Désactivées) dans le menu Apparence"
+    "Propriétés : boutons ‹ ◆ › pour poser / supprimer des images clés et aller à la clé précédente / suivante",
+    "La clé prend la valeur modifiée dans le panneau (sinon celle du calque) ; bouton « Clé partout »",
+    "Les champs suivent le calque et le temps courant, comme dans After Effects"
   ],
   "restart": false,
   "files": [
     "css/style.css",
-    "js/main.js"
+    "js/main.js",
+    "jsx/host.jsx"
   ]
 }

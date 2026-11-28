@@ -1,12 +1,12 @@
 {
-  "version": "2.2",
+  "version": "2.3",
   "notes": [
-    "Mises à jour automatiques via le bouton Recharger"
+    "Outils > Enchaîner : les numéros des clips sont bien centrés dans l'aperçu",
+    "Dépôt de mise à jour configuré automatiquement"
   ],
   "restart": false,
   "files": [
     "css/style.css",
-    "index.html",
     "js/main.js",
     "jsx/host.jsx"
   ]

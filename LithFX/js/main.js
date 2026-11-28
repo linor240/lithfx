@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.2";
+const VERSION = "2.3";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -1055,8 +1055,8 @@ function adjPreview() {
 
 
 // ============================================================ mises à jour (GitHub)
-const UPD_BRANCH = "main", UPD_DIR = "LithFX";
-const updRepo = () => (set().updateRepo || "").trim();
+const UPD_BRANCH = "main", UPD_DIR = "LithFX", DEFAULT_REPO = "linor240/lithfx";
+const updRepo = () => (set().updateRepo || DEFAULT_REPO).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function cmpVer(a, b) {
   const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);

@@ -1,4 +1,4 @@
-﻿LithFX 2.2 — panneau pour After Effects (Windows)
+﻿LithFX 2.3 — panneau pour After Effects (Windows)
 ==================================================
 
 INSTALLATION (une seule fois)
@@ -10,7 +10,7 @@ INSTALLATION (une seule fois)
 
 MISES À JOUR AUTOMATIQUES
 - Clique sur le bouton Recharger (flèche ronde en haut à droite du panneau).
-  La première fois, LithFX te demande ton dépôt GitHub : tape  tonpseudo/lithfx
+  Le dépôt GitHub (linor240/lithfx) est déjà configuré.
 - Ensuite, chaque clic vérifie s'il y a une nouvelle version : si oui, elle est téléchargée,
   installée et le panneau se rafraîchit tout seul. Sinon, il se recharge simplement.
 - Un point bleu sur le bouton indique qu'une mise à jour est disponible.

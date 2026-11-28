@@ -1,14 +1,12 @@
 {
-  "version": "3.0",
+  "version": "3.1",
   "notes": [
-    "Nouvel onglet Musique : analyse ta musique (MP3, WAV, M4A) et trouve le BPM, les temps, les mesures, les temps forts et les drops",
-    "Forme d'onde cliquable : un clic place l'indicateur de temps d'After Effects sur le repère le plus proche",
-    "Pose les marqueurs ♪ (DROP 1, fort, mesure…) dans la comp, avec une sensibilité réglable",
-    "Placer les clips : un clip par marqueur (drops, temps forts, mesures…), coupé au marqueur suivant"
+    "Effets : « Copier les effets » d'un calque puis « Coller » sur les calques sélectionnés",
+    "Ajouter ou remplacer les effets existants ; images clés calées sur le début de chaque clip ou au même moment",
+    "Utilise le copier-coller d'After Effects (garde Courbes, Lumetri…) avec une copie de secours si besoin"
   ],
-  "restart": true,
+  "restart": false,
   "files": [
-    "CSXS/manifest.xml",
     "css/style.css",
     "js/main.js",
     "jsx/host.jsx"

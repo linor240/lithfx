@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.0";
+const VERSION = "3.1";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -84,7 +84,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -866,10 +866,13 @@ VIEWS.fx = {
   search: true,
   onEnter() { const f = filteredEffects()[0]; if (f) { S.sel.fx = f.m; render(); applyEffect(f); } },
   list() {
-    if (!S.effects) { loadEffects(); return [h("div", { class: "empty" }, "Chargement des effets…")]; }
+    const top = S.q.fx ? [] : [group("Copier / coller"),
+      item({ t: "Copier les effets", s: S.fxSrc ? `${plural(S.fxSrc.effects.length, "effet")} de « ${S.fxSrc.name} »` : "Du calque sélectionné", action: true, endIcon: ICON.play, keep: true, onclick: copyEffects }),
+      item({ t: "Coller les effets", s: S.fxSrc ? "Sur les calques sélectionnés" : "Copie d'abord des effets", on: S.sel.fx === "paste", onclick: () => { S.sel.fx = "paste"; render(); } })];
+    if (!S.effects) { loadEffects(); return top.concat([h("div", { class: "empty" }, "Chargement des effets…")]); }
     const list = filteredEffects();
-    if (!list.length) return [h("div", { class: "empty" }, "Aucun effet trouvé.")];
-    const out = [];
+    if (!list.length) return top.concat([h("div", { class: "empty" }, "Aucun effet trouvé.")]);
+    const out = top;
     const mk = (e) => { const fav = isFavEffect(e.m) >= 0; return item({ t: e.n, compact: true, on: S.sel.fx === e.m, endIcon: fav ? ICON.starFill : ICON.starLine,
       endClass: "star" + (fav ? " fav keep" : ""), endTip: "Favori", onEnd: () => toggleFavEffect(e),
       onclick: () => { S.sel.fx = e.m; render(); }, ondblclick: () => applyEffect(e) }); };
@@ -880,6 +883,7 @@ VIEWS.fx = {
     return out;
   },
   main() {
+    if (S.sel.fx === "paste") return pasteFxView();
     const e = S.effects && S.effects.find((x) => x.m === S.sel.fx);
     if (!e) return { title: "Effets", body: [h("div", { class: "empty" }, "Cherche un effet à gauche (ex : « gau blur »).\nEntrée applique le premier résultat, double-clic applique l'effet.")], primary: { label: "Appliquer", disabled: true } };
     const fav = isFavEffect(e.m) >= 0;
@@ -899,6 +903,40 @@ function loadEffects() {
     .catch((e) => { S._loadingFx = false; toast(e.message, true); });
 }
 function applyEffect(e) { run(call("applyEffect", { match: e.m, name: e.n }), (n) => `${e.n} → ${plural(n, "calque")}`).catch(() => {}); }
+
+// ---------------------------------------------------------------- COPIER / COLLER LES EFFETS
+S.fxSrc = null;
+function copyEffects() {
+  return run(call("fxSource")).then((src) => {
+    S.fxSrc = src; S.sel.fx = "paste"; render();
+    toast(`${plural(src.effects.length, "effet")} copié${src.effects.length > 1 ? "s" : ""} depuis « ${src.name} »`);
+  }).catch(() => {});
+}
+function pasteEffects() {
+  if (!S.fxSrc) return;
+  run(call("fxPaste", { src: S.fxSrc, replace: !!tool("fxReplace"), timing: tool("fxTiming") }), (r) => {
+    let m = `${plural(r.effects, "effet")} collé${r.effects > 1 ? "s" : ""} sur ${plural(r.done, "calque")}`;
+    if (r.skipped && r.skipped.length) m += ` · non recopié : ${r.skipped.slice(0, 3).join(", ")}${r.skipped.length > 3 ? "…" : ""}`;
+    return m;
+  }).catch(() => {});
+}
+function pasteFxView() {
+  const src = S.fxSrc;
+  const targets = Math.max(0, (S.status.sel || 0) - (src && S.status.comp === src.compName ? 1 : 0));
+  return {
+    title: "Coller les effets",
+    head: [h("button", { class: "pill", onclick: copyEffects, "data-tip": "Copier les effets du calque sélectionné" }, lbl("Copier la sélection", "Copier"))],
+    previewKey: JSON.stringify(["fxsrc", src]),
+    preview: () => src
+      ? [h("span", { class: "chip" }, `Source · ${src.name}`), h("div", { class: "fxlist" }, src.effects.map((e, i) => h("div", { class: "fxrow" + (e.on ? "" : " off") }, h("span", { class: "n" }, i + 1), e.name)))]
+      : [h("div", { class: "empty" }, "Sélectionne le calque qui a les bons effets,\npuis « Copier les effets ».")],
+    body: [card(
+      row(h("span", { class: "label" }, "Mode"), seg([[false, "Ajouter aux effets existants"], [true, "Remplacer"]], !!tool("fxReplace"), (v) => setTool("fxReplace", v))),
+      src && src.keyed ? row(h("span", { class: "label" }, "Images clés"), seg([["layer", "Au début de chaque calque"], ["same", "Au même moment"]], tool("fxTiming"), (v) => setTool("fxTiming", v))) : null),
+      h("div", { class: "hint" }, "1. Sélectionne le calque source > « Copier les effets ».  2. Sélectionne les autres calques (même dans une autre comp) > « Coller ». « Au début de chaque calque » : une animation qui démarre au début du clip source démarrera au début de chaque clip.")],
+    primary: { label: targets > 0 ? `Coller sur ${plural(targets, "calque")}` : "Coller", disabled: !src || targets < 1, run: pasteEffects },
+  };
+}
 
 // ---------------------------------------------------------------- PRESETS
 const PTYPE = {

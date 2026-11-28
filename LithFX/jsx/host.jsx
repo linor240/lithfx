@@ -882,5 +882,123 @@
         });
     };
 
-    FK.version = "3.0";
+
+    // ------------------------------------------------------------------ copier / coller les effets
+    function findCompById(id) {
+        for (var i = 1; i <= app.project.numItems; i++) { var it = app.project.item(i); if (it instanceof CompItem && it.id === id) return it; }
+        return null;
+    }
+    function findSource(src) {
+        var c = findCompById(src.compId);
+        if (!c) throw new Error("La comp du calque source n'existe plus : recopie les effets.");
+        var L = null;
+        if (src.index <= c.numLayers && c.layer(src.index).name === src.name) L = c.layer(src.index);
+        for (var i = 1; i <= c.numLayers && !L; i++) if (c.layer(i).name === src.name) L = c.layer(i);
+        if (!L) throw new Error("Calque source « " + src.name + " » introuvable : recopie les effets.");
+        return { c: c, L: L };
+    }
+    function firstKey(g) {
+        var t = null;
+        for (var i = 1; i <= g.numProperties; i++) {
+            var p = g.property(i), v = null;
+            try { v = p.propertyType === PropertyType.PROPERTY ? (p.numKeys > 0 ? p.keyTime(1) : null) : firstKey(p); } catch (e) { }
+            if (v !== null && (t === null || v < t)) t = v;
+        }
+        return t;
+    }
+    function deselectAll(c) {
+        try { var sp = c.selectedProperties; for (var i = sp.length - 1; i >= 0; i--) { try { sp[i].selected = false; } catch (e) { } } } catch (e) { }
+        for (var j = 1; j <= c.numLayers; j++) if (c.layer(j).selected) c.layer(j).selected = false;
+    }
+    // copie « à la main » (secours) : valeurs, images clés, interpolations, expressions
+    function copyProps(sg, dg, off, skipped) {
+        for (var i = 1; i <= sg.numProperties; i++) {
+            var sp = sg.property(i), dp = null;
+            try { dp = dg.property(i); } catch (e) { }
+            if (!dp) continue;
+            if (sp.propertyType !== PropertyType.PROPERTY) { copyProps(sp, dp, off, skipped); continue; }
+            if (sp.propertyValueType === PropertyValueType.NO_VALUE) continue;
+            if (sp.propertyValueType === PropertyValueType.CUSTOM_VALUE) { skipped.push(sg.name + " > " + sp.name); continue; }
+            try {
+                if (sp.numKeys > 0) {
+                    for (var k = 1; k <= sp.numKeys; k++) dp.setValueAtTime(sp.keyTime(k) + off, sp.keyValue(k));
+                    for (k = 1; k <= sp.numKeys; k++) {
+                        try { dp.setInterpolationTypeAtKey(k, sp.keyInInterpolationType(k), sp.keyOutInterpolationType(k)); } catch (e) { }
+                        try { dp.setTemporalEaseAtKey(k, sp.keyInTemporalEase(k), sp.keyOutTemporalEase(k)); } catch (e) { }
+                    }
+                } else if (!sp.dimensionsSeparated) dp.setValue(sp.value);
+            } catch (e) { }
+            try { if (sp.canSetExpression && sp.expression) { dp.expression = sp.expression; dp.expressionEnabled = sp.expressionEnabled; } } catch (e) { }
+        }
+    }
+    function scriptedCopy(S, T, off, skipped) {
+        var sfx = S.property("ADBE Effect Parade");
+        for (var i = 1; i <= sfx.numProperties; i++) {
+            var se = sfx.property(i), tfx = T.property("ADBE Effect Parade");
+            if (!tfx.canAddProperty(se.matchName)) { skipped.push(se.name + " (effet non disponible)"); continue; }
+            var idx = tfx.addProperty(se.matchName).propertyIndex;
+            var te = T.property("ADBE Effect Parade").property(idx);
+            try { te.name = se.name; } catch (e) { }
+            copyProps(se, te, off, skipped);
+            try { T.property("ADBE Effect Parade").property(idx).enabled = se.enabled; } catch (e) { }
+        }
+    }
+    API.fxSource = function () {
+        var c = comp(), L = selection(c)[0], fx = L.property("ADBE Effect Parade");
+        if (!fx || fx.numProperties === 0) throw new Error("« " + L.name + " » n'a aucun effet à copier.");
+        var list = [];
+        for (var i = 1; i <= fx.numProperties; i++) list.push({ name: fx.property(i).name, on: fx.property(i).enabled });
+        var fk = firstKey(fx);
+        return { compId: c.id, compName: c.name, index: L.index, name: L.name, effects: list, keyed: fk !== null };
+    };
+    API.fxPaste = function (a) {
+        var c = comp(), src = findSource(a.src), S = src.L, sameComp = src.c === c;
+        var sel = selection(c), targets = [], i;
+        for (i = 0; i < sel.length; i++) if (!(sameComp && sel[i] === S) && sel[i].property("ADBE Effect Parade")) targets.push(sel[i]);
+        if (!targets.length) throw new Error("Sélectionne les calques où coller (autres que le calque source).");
+        var sfx = S.property("ADBE Effect Parade"), n = sfx.numProperties;
+        if (!n) throw new Error("Le calque source n'a plus d'effet.");
+        var fk = firstKey(sfx);
+        return undo("Coller les effets", function () {
+            var t0 = c.time, viaCopy = 0, viaScript = 0, skipped = [], items0 = app.project.numItems;
+            // le copier-coller d'AE recopie tout (même Courbes, Lumetri…) ; il faut la comp active
+            var canClip = sameComp;
+            if (canClip) { try { c.openInViewer(); app.activeViewer.setActive(); } catch (e) { canClip = false; } }
+            for (var t = 0; t < targets.length; t++) {
+                var T = targets[t], tfx = T.property("ADBE Effect Parade");
+                if (a.replace) for (var j = tfx.numProperties; j >= 1; j--) tfx.property(j).remove();
+                var before = T.property("ADBE Effect Parade").numProperties, ok = false;
+                var off = a.timing === "layer" ? T.inPoint - S.inPoint : 0;
+                if (canClip) {
+                    try {
+                        deselectAll(c);
+                        S.selected = true;
+                        for (i = 1; i <= n; i++) S.property("ADBE Effect Parade").property(i).selected = true;
+                        app.executeCommand(19); // Copier
+                        deselectAll(c);
+                        T.selected = true;
+                        if (fk !== null) c.time = Math.max(0, fk + off);
+                        app.executeCommand(20); // Coller
+                        ok = T.property("ADBE Effect Parade").numProperties === before + n;
+                    } catch (e) { ok = false; }
+                    // sécurité : si le collage est parti ailleurs (panneau Projet), on retire ce qui a été ajouté
+                    while (app.project.numItems > items0) { try { app.project.item(app.project.numItems).remove(); } catch (e) { break; } }
+                }
+                if (!ok) {
+                    var tf = T.property("ADBE Effect Parade");
+                    while (tf.numProperties > before) { tf.property(tf.numProperties).remove(); tf = T.property("ADBE Effect Parade"); }
+                    scriptedCopy(S, T, off, skipped);
+                    viaScript++;
+                } else viaCopy++;
+            }
+            c.time = t0;
+            deselectAll(c);
+            for (i = 0; i < targets.length; i++) targets[i].selected = true;
+            var uniq = [], seen = {};
+            for (i = 0; i < skipped.length; i++) if (!seen[skipped[i]]) { seen[skipped[i]] = 1; uniq.push(skipped[i]); }
+            return { done: targets.length, effects: n, viaCopy: viaCopy, viaScript: viaScript, skipped: uniq };
+        });
+    };
+
+    FK.version = "3.1";
 })();

@@ -54,6 +54,11 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **5.1** Tape « gau » : Flou gaussien apparaît ; Entrée l'applique au calque sélectionné.
 - [ ] **5.2** ★ sur un effet : il passe en « Favoris » et dans l'onglet Presets.
 
+- [ ] **5.3** Calque avec 3-4 effets (dont Courbes ou Lumetri) > « Copier les effets ». Sélectionne 2 autres clips > « Coller » : tous les effets arrivent, Courbes compris, avec les mêmes réglages.
+- [ ] **5.4** Effet animé (images clés) + « Au début de chaque calque » : l'animation démarre au début de chaque clip.
+- [ ] **5.5** « Remplacer » enlève d'abord les effets existants. Ctrl/Cmd+Z annule tout le collage en une fois.
+- [ ] **5.6** Rien d'étrange n'apparaît dans le panneau Projet après un collage.
+
 ## 6. Presets
 - [ ] **6.1** « + .ffx » : ajoute un preset d'animation ; un double-clic l'applique.
 - [ ] **6.2** « + Dossier » ajoute tous les .ffx d'un dossier.

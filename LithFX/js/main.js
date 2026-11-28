@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.8";
+const VERSION = "2.9";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -1490,7 +1490,14 @@ async function init() {
   try { S.status = await call("status"); setConn(true); $("#compName").textContent = S.status.comp || "Aucune comp"; } catch (e) { setConn(false); }
   render();
   syncQuickTip();
-  setInterval(pollNow, 1000);
+  // On n'interroge After Effects que si le panneau est utilisé (souris dessus ou focus) :
+  // sinon l'interrogation peut tomber pendant la saisie d'un texte dans AE (clavier coréen,
+  // japonais, chinois…) et provoquer une erreur d'After Effects.
+  let hovered = false;
+  document.documentElement.addEventListener("mouseenter", () => { hovered = true; pollNow(); });
+  document.documentElement.addEventListener("mouseleave", () => { hovered = false; });
+  window.addEventListener("focus", pollNow);
+  setInterval(() => { if (hovered || document.hasFocus()) pollNow(); }, 1000);
   afterUpdateNotice();
   await checkSetup();
   let seen = false; try { seen = !!localStorage.getItem("lithfx.onboarded"); } catch (e) { }

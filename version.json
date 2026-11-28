@@ -1,14 +1,10 @@
 {
-  "version": "2.8",
+  "version": "2.9",
   "notes": [
-    "Nouveau : Shake (Outils) — secousse fluide + dézoom sur 10 à 15 images, très forte à la coupe puis qui s'éteint à zéro",
-    "Plusieurs shakes sur un même calque : place l'indicateur sur chaque coupe et clique, ils s'additionnent",
-    "Bouton « Retirer » pour enlever les shakes ; l'effet « Apparition brûlée » est retiré"
+    "Correctif : LithFX n'interroge plus After Effects pendant que tu travailles dans la comp (évite une erreur d'AE en tapant du texte, notamment en coréen)"
   ],
   "restart": false,
   "files": [
-    "css/style.css",
-    "js/main.js",
-    "jsx/host.jsx"
+    "js/main.js"
   ]
 }

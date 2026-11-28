@@ -1,4 +1,4 @@
-﻿LithFX 2.8 — panneau d'outils pour After Effects
+﻿LithFX 2.9 — panneau d'outils pour After Effects
 =================================================
 
 INSTALLATION — WINDOWS

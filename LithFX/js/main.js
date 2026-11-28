@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.9";
+const VERSION = "2.10";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -287,6 +287,7 @@ VIEWS.props = {
     QUICK.forEach(([id, t, sub]) => out.push(item({ t, s: sub, action: true, endIcon: ICON.play, endTip: "Exécuter", keep: true,
       onclick: (e, el) => run(call("quick", { action: id }), (r) => {
         el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+        if (id === "centerAnchor" && r && r.moved === 0) return "L'ancrage est déjà au centre du contenu";
         if (r && r.state !== null && r.state !== undefined) return `${t} : ${r.state ? "activé" : "désactivé"}`;
         return `${t} ✓`;
       }).catch(() => {}) })));

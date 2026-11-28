@@ -3,7 +3,7 @@ setlocal
 title Installation de LithFX
 echo.
 echo  ==============================
-echo     Installation de LithFX 2.9
+echo     Installation de LithFX 2.10
 echo  ==============================
 echo.
 set "SRC=%~dp0LithFX"

@@ -166,8 +166,11 @@
         });
     };
 
+    // Dans les scripts d'AE, un calque texte ou de forme ne répond pas à « instanceof AVLayer »
+    function isVisual(L) { return (L instanceof AVLayer) || (L instanceof TextLayer) || (L instanceof ShapeLayer); }
+    // renvoie true si l'ancrage a bougé
     function centerAnchor(L, t) {
-        if (!(L instanceof AVLayer)) return;
+        if (!isVisual(L)) return false;
         var tr = tg(L), r = L.sourceRectAtTime(t, false);
         var ap = tr.property("ADBE Anchor Point"), a = ap.valueAtTime(t, false);
         var na = [r.left + r.width / 2, r.top + r.height / 2];
@@ -176,9 +179,11 @@
         var rot = tr.property("ADBE Rotate Z").valueAtTime(t, false) * Math.PI / 180;
         var sx = dx * s[0] / 100, sy = dy * s[1] / 100;
         var pos = getPos(L, t);
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return false;
         var nv = a.slice(); nv[0] = na[0]; nv[1] = na[1];
         setVal(ap, nv, t);
         setPos(L, pos[0] + sx * Math.cos(rot) - sy * Math.sin(rot), pos[1] + sx * Math.sin(rot) + sy * Math.cos(rot), t);
+        return true;
     }
     function centerInComp(L, c, t) {
         if (!tg(L).property("ADBE Position")) return;
@@ -207,21 +212,21 @@
     API.quick = function (a) {
         var c = comp(), layers = selection(c), t = c.time, action = a.action;
         return undo("Action rapide", function () {
-            var state = null, i, L;
+            var state = null, i, L, moved = 0;
             for (i = 0; i < layers.length; i++) {
                 L = layers[i];
-                if (action === "centerAnchor") centerAnchor(L, t);
+                if (action === "centerAnchor") { if (centerAnchor(L, t)) moved++; }
                 else if (action === "centerComp") centerInComp(L, c, t);
                 else if (action === "reset") resetTransform(L, c, t);
                 else if (TOGGLES[action]) {
-                    if (!(L instanceof AVLayer)) continue;
+                    if (!isVisual(L)) continue;
                     var attr = TOGGLES[action];
                     if (state === null) state = !L[attr];
                     try { L[attr] = state; } catch (e) { }
                     if (state && action === "motionBlur") c.motionBlur = true;
                 }
             }
-            return { count: layers.length, state: state };
+            return { count: layers.length, state: state, moved: moved };
         });
     };
 
@@ -787,5 +792,5 @@
         });
     };
 
-    FK.version = "2.8";
+    FK.version = "2.10";
 })();

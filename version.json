@@ -1,10 +1,13 @@
 {
-  "version": "2.9",
+  "version": "2.10",
   "notes": [
-    "Correctif : LithFX n'interroge plus After Effects pendant que tu travailles dans la comp (évite une erreur d'AE en tapant du texte, notamment en coréen)"
+    "Correctif : « Centrer l'ancrage » fonctionne sur les calques texte et de forme (le calque ne bouge pas à l'écran)",
+    "Correctif : 3D, Flou de mouvement, Calque d'effets et Shy fonctionnent aussi sur les textes et les formes",
+    "Message clair si l'ancrage est déjà au centre"
   ],
   "restart": false,
   "files": [
-    "js/main.js"
+    "js/main.js",
+    "jsx/host.jsx"
   ]
 }

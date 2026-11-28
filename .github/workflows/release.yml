@@ -1,0 +1,32 @@
+name: Release LithFX
+
+# À chaque nouvelle version (version.json modifié sur main), GitHub fabrique LithFX.zip
+# et publie la Release : le lien « releases/latest/download/LithFX.zip » pointe toujours dessus.
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire le ZIP
+        id: build
+        run: python3 .github/scripts/build_release.py
+      - name: Publier la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.build.outputs.version }}
+        run: |
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            gh release upload "v$VER" LithFX.zip --clobber
+            gh release edit "v$VER" --notes-file release-notes.md
+          else
+            gh release create "v$VER" LithFX.zip --title "LithFX $VER" --notes-file release-notes.md --latest
+          fi

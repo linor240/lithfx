@@ -1,4 +1,4 @@
-﻿LithFX 3.1 — panneau d'outils pour After Effects
+﻿LithFX 3.2 — panneau d'outils pour After Effects
 =================================================
 
 INSTALLATION — WINDOWS

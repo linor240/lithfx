@@ -1000,5 +1000,57 @@
         });
     };
 
-    FK.version = "3.1";
+
+    // ------------------------------------------------------------------ intro texte : copie du clip cachée par le texte + presets
+    var MATTES = { alpha: "ALPHA", luma: "LUMA", alphaInv: "ALPHA_INVERTED", lumaInv: "LUMA_INVERTED" };
+    function applyFfxTo(c, L, path, label) {
+        if (!path) return;
+        var f = new File(path);
+        if (!f.exists) throw new Error("Preset « " + label + " » introuvable : " + f.fsName);
+        deselectAll(c);
+        L.selected = true;
+        L.applyPreset(f); // s'applique aux calques sélectionnés : uniquement L
+    }
+    API.textIntro = function (a) {
+        var c = comp(), sel = selection(c), text = null, clip = null, i;
+        for (i = 0; i < sel.length; i++) {
+            if (!text && sel[i] instanceof TextLayer) text = sel[i];
+            else if (!clip && !(sel[i] instanceof TextLayer) && sel[i].hasVideo) clip = sel[i];
+        }
+        if (!text) throw new Error("Sélectionne ton calque texte (et ton clip d'intro).");
+        if (!clip) { // pas de clip sélectionné : le premier clip vidéo sous le texte, présent au même moment
+            for (i = text.index + 1; i <= c.numLayers && !clip; i++) {
+                var L = c.layer(i);
+                if (!(L instanceof TextLayer) && L.hasVideo && L.inPoint < text.outPoint && L.outPoint > text.inPoint) clip = L;
+            }
+        }
+        if (!clip) throw new Error("Aucun clip d'intro trouvé : sélectionne le texte ET le clip.");
+        var mt = TrackMatteType[MATTES[a.matte] || "ALPHA"];
+        return undo("Intro texte", function () {
+            // 1) copie du clip au-dessus du texte
+            var dup = clip.duplicate();
+            dup.name = clip.name + " · dans le texte";
+            dup.moveBefore(text);
+            // 2) cache = le texte
+            if (typeof dup.setTrackMatte === "function") {
+                dup.setTrackMatte(text, mt);          // AE 2023 et plus récent
+            } else {
+                text.moveBefore(dup);                  // ancien fonctionnement : le cache doit être juste au-dessus
+                dup.trackMatteType = mt;
+            }
+            // 3) 1er preset sur la copie
+            applyFfxTo(c, dup, a.fxA && a.fxA.path, a.fxA && a.fxA.name);
+            // 4) précomposer copie + texte
+            var idx = [dup.index, text.index].sort(function (x, y) { return x - y; });
+            var name = (a.name || "Intro") + " · " + text.name;
+            var pc = c.layers.precompose(idx, name, true);
+            var P = c.layer(idx[0]);
+            // 5) 2e preset sur la précomp
+            applyFfxTo(c, P, a.fxB && a.fxB.path, a.fxB && a.fxB.name);
+            deselectAll(c);
+            P.selected = true;
+            return { name: P.name, clip: clip.name, text: text.name };
+        });
+    };
+    FK.version = "3.2";
 })();

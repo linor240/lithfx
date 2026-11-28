@@ -1,9 +1,8 @@
 {
-  "version": "3.1",
+  "version": "3.2",
   "notes": [
-    "Effets : « Copier les effets » d'un calque puis « Coller » sur les calques sélectionnés",
-    "Ajouter ou remplacer les effets existants ; images clés calées sur le début de chaque clip ou au même moment",
-    "Utilise le copier-coller d'After Effects (garde Courbes, Lumetri…) avec une copie de secours si besoin"
+    "Outils : « Intro texte » — copie le clip d'intro au-dessus du texte, le cache avec le texte, applique ton 1er preset, précompose, puis applique ton 2e preset, en un clic",
+    "Choix des 2 presets .ffx parmi tes presets LithFX (ou n'importe quel fichier), type de cache Alpha / Luma / inversé"
   ],
   "restart": false,
   "files": [

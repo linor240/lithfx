@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.1";
+const VERSION = "3.2";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -84,7 +84,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1039,13 +1039,14 @@ function importPresets() {
 function setTool(k, v) { set()[k] = v; persist(); live(); }
 VIEWS.tools = {
   head: "Outils",
-  count: () => 5,
+  count: () => 6,
   search: false,
   list() {
     return [group("Timeline"),
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
       group("Effets de calque"),
+      item({ t: "Intro texte", s: "Clip dans le texte + tes 2 presets", on: S.sel.tools === "intro", onclick: () => { S.sel.tools = "intro"; render(); } }),
       item({ t: "Shake", s: "Secousse fluide + dézoom, qui s'éteint", on: S.sel.tools === "shake", onclick: () => { S.sel.tools = "shake"; render(); } }),
       group("LithFX"),
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
@@ -1054,6 +1055,7 @@ VIEWS.tools = {
   main() {
     if (S.sel.tools === "update") return updateView();
     if (S.sel.tools === "shake") return shakeView();
+    if (S.sel.tools === "intro") return introView();
     if (S.sel.tools === "adjust") {
       const isNull = tool("adjKind") === "null", nameKey = isNull ? "nullName" : "adjName";
       const nameInput = h("input", { class: "input", value: tool(nameKey), spellcheck: "false", style: { maxWidth: "240px" } });
@@ -1100,6 +1102,51 @@ function syncQuickTip() {
   $("#qAdj").innerHTML = isNull ? ICON.nul : ICON.adj;
 }
 function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
+
+// ---------------------------------------------------------------- INTRO TEXTE
+// choix d'un .ffx : parmi tes presets LithFX, ou n'importe quel fichier
+function ffxPicker(key, label) {
+  const cur = tool(key), ffx = presetsOf("ffx").map(([p]) => p);
+  const sel = h("select", { class: "input sel" });
+  sel.append(h("option", { value: "" }, "— Aucun —"));
+  ffx.forEach((p, i) => sel.append(h("option", { value: "p" + i }, p.name)));
+  if (cur && !ffx.some((p) => p.path === cur.path)) sel.append(h("option", { value: "cur" }, cur.name));
+  sel.append(h("option", { value: "browse" }, "Parcourir…"));
+  sel.value = !cur ? "" : ffx.findIndex((p) => p.path === cur.path) >= 0 ? "p" + ffx.findIndex((p) => p.path === cur.path) : "cur";
+  sel.addEventListener("change", () => {
+    const v = sel.value;
+    if (v === "") { setTool(key, null); render(); }
+    else if (v === "browse") {
+      run(call("pickFfx")).then((list) => { if (list && list.length) { setTool(key, { name: list[0].name, path: list[0].path }); } render(); }).catch(() => render());
+    } else if (v.startsWith("p")) { const p = ffx[+v.slice(1)]; setTool(key, { name: p.name, path: p.path }); render(); }
+  });
+  return row(h("span", { class: "label" }, label), sel);
+}
+function introView() {
+  const A = tool("introFxA"), B = tool("introFxB");
+  const nameIn = h("input", { class: "input", value: tool("introName"), spellcheck: "false", style: { maxWidth: "200px" } });
+  nameIn.addEventListener("change", () => setTool("introName", nameIn.value.trim() || "Intro"));
+  const steps = [
+    ["Copie du clip d'intro", "placée au-dessus du texte"],
+    ["Cache sur le texte", { alpha: "Alpha", luma: "Luma", alphaInv: "Alpha inversé", lumaInv: "Luma inversé" }[tool("introMatte")]],
+    ["Preset sur la copie", A ? A.name : "aucun"],
+    ["Précomposer", "copie + texte"],
+    ["Preset sur la précomp", B ? B.name : "aucun"],
+  ];
+  return {
+    title: "Intro texte",
+    previewKey: JSON.stringify(["intro", A, B, tool("introMatte")]),
+    preview: () => [h("span", { class: "chip" }, "Ce que fait le bouton"), h("div", { class: "steps" }, steps.map(([t, d], i) => h("div", { class: "step" + ((i === 2 && !A) || (i === 4 && !B) ? " off" : "") }, h("span", { class: "n" }, i + 1), h("div", null, h("b", null, t), h("span", null, d)))))],
+    body: [
+      card(ffxPicker("introFxA", "Preset 1 · sur la copie du clip"), ffxPicker("introFxB", "Preset 2 · sur la précomp")),
+      card(
+        row(h("span", { class: "label" }, "Cache (track matte)"), seg([["alpha", "Alpha"], ["luma", "Luma"], ["alphaInv", "Alpha inv."], ["lumaInv", "Luma inv."]], tool("introMatte"), (v) => { setTool("introMatte", v); render(); })),
+        row(h("span", { class: "label" }, "Nom de la précomp"), nameIn)),
+      h("div", { class: "hint" }, "Sélectionne ton calque texte et ton clip d'intro (si tu ne sélectionnes que le texte, LithFX prend le clip juste en dessous), puis « Créer l'intro ». Tes presets .ffx apparaissent dans la liste s'ils sont dans l'onglet Presets ; sinon « Parcourir… ». Un seul Ctrl/Cmd+Z annule tout."),
+    ],
+    primary: { label: "Créer l'intro", disabled: !S.status.text, run: () => run(call("textIntro", { fxA: A, fxB: B, matte: tool("introMatte"), name: tool("introName") }), (r) => `Intro créée : « ${r.name} »`).catch(() => {}) },
+  };
+}
 
 // ---------------------------------------------------------------- SHAKE
 function shakeView() {

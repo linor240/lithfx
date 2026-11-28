@@ -76,6 +76,11 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.7** « Inverser » et « Démarrer à l'indicateur de temps » font ce que montre l'aperçu.
 - [ ] **7.8** Les boutons ronds en haut (calque d'effets / nul, enchaîner) font la même chose que dans Outils.
 
+## 7 quater. Intro texte
+- [ ] **7.21** Choisis tes 2 presets, sélectionne le texte + le clip d'intro > « Créer l'intro » : copie du clip au-dessus du texte, cachée par le texte.
+- [ ] **7.22** Le 1er preset est sur la copie (et seulement elle), le 2e sur la précomp « Intro · … ».
+- [ ] **7.23** Le résultat est identique à ta méthode à la main. Ctrl/Cmd+Z annule tout en une fois.
+
 ## 7 bis. Shake
 - [ ] **7.9** Indicateur sur une coupe, calque sélectionné > « Ajouter un shake » : secousse forte + léger dézoom, qui s'arrête au bout de 12 images.
 - [ ] **7.10** Ajoute un 2e shake plus loin : les deux fonctionnent (une seule expression, « hits » contient 2 instants).

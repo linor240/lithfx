@@ -1,16 +1,14 @@
 {
-  "version": "2.4",
+  "version": "2.5",
   "notes": [
-    "Mise en page qui s'adapte à la taille du panneau dans After Effects",
-    "Panneau étroit : la liste devient un menu (clic sur le titre), les réglages ont toute la place",
-    "Panneau bas : sliders sur une ligne, aperçu compact, barre d'état fondue",
-    "Panneau large : aperçu à gauche, réglages à droite, sans défiler",
-    "Bouton pour replier l'aperçu ; libellés courts quand la place manque"
+    "Outils : choix entre calque d'effets et objet nul (même durée que le calque)",
+    "Objet nul : option pour lier les calques au nul (il prend leur position et devient leur parent)",
+    "Le bouton rapide en haut suit le type choisi"
   ],
   "restart": false,
   "files": [
-    "index.html",
     "css/style.css",
-    "js/main.js"
+    "js/main.js",
+    "jsx/host.jsx"
   ]
 }

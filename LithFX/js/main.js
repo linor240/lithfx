@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.4";
+const VERSION = "2.5";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -35,6 +35,7 @@ const ICON = {
   starFill: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>',
   starLine: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>', 16),
   timeline: svg('<path d="M4 7h9M7 12h11M10 17h10"/><circle cx="16" cy="7" r="1.6"/>'),
+  nul: svg('<rect x="5" y="5" width="14" height="14" rx="1.5"/><path d="M5 5l14 14M19 5L5 19" opacity=".5"/>'),
   adj: svg('<rect x="4" y="9" width="16" height="10" rx="2"/><path d="M7 5h10M12 12v4M10 14h4"/>'),
   seq: svg('<rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="10" y="9" width="5" height="6" rx="1.5"/><rect x="16" y="9" width="5" height="6" rx="1.5"/>'),
   reload: svg('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>'),
@@ -82,7 +83,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { adjSingle: false, adjName: "Adjustment", seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1001,7 +1002,7 @@ VIEWS.tools = {
   search: false,
   list() {
     return [group("Timeline"),
-      item({ t: "Calque d'effets", s: "Même durée que le calque", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
+      item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
       group("LithFX"),
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } })];
@@ -1009,16 +1010,21 @@ VIEWS.tools = {
   main() {
     if (S.sel.tools === "update") return updateView();
     if (S.sel.tools === "adjust") {
-      const nameInput = h("input", { class: "input", value: tool("adjName"), spellcheck: "false", style: { maxWidth: "240px" } });
-      nameInput.addEventListener("change", () => setTool("adjName", nameInput.value.trim() || "Adjustment"));
+      const isNull = tool("adjKind") === "null", nameKey = isNull ? "nullName" : "adjName";
+      const nameInput = h("input", { class: "input", value: tool(nameKey), spellcheck: "false", style: { maxWidth: "240px" } });
+      nameInput.addEventListener("change", () => setTool(nameKey, nameInput.value.trim() || toolDefaults[nameKey]));
       return {
-        title: "Calque d'effets",
-        previewKey: JSON.stringify([tool("adjSingle"), tool("adjName")]),
+        title: isNull ? "Objet nul" : "Calque d'effets",
+        previewKey: JSON.stringify([tool("adjKind"), tool("adjSingle"), tool(nameKey), tool("nullParent")]),
         preview: adjPreview,
         body: [card(
+          row(h("span", { class: "label" }, "Type"), seg([["adj", "Calque d'effets"], ["null", "Objet nul"]], tool("adjKind"), (v) => { set().adjKind = v; persist(); render(); syncQuickTip(); })),
           row(h("span", { class: "label" }, "Mode"), seg([[false, "Un par calque"], [true, "Un seul"]], !!tool("adjSingle"), (v) => setTool("adjSingle", v))),
-          row(h("span", { class: "label" }, "Nom"), nameInput)),
-          h("div", { class: "hint" }, "Le calque d'effets est placé juste au-dessus, avec le même point d'entrée et de sortie que le calque sélectionné.")],
+          row(h("span", { class: "label" }, "Nom"), nameInput),
+          isNull ? row(h("span", { class: "label" }, "Lier les calques au nul (parent)"), sw(!!tool("nullParent"), (v) => setTool("nullParent", v))) : null),
+          h("div", { class: "hint" }, isNull
+            ? "Le nul est placé juste au-dessus, avec la même durée que le calque. S'il est lié, il prend la position du calque et en devient le parent : bouger le nul fait bouger le calque."
+            : "Le calque d'effets est placé juste au-dessus, avec le même point d'entrée et de sortie que le calque sélectionné.")],
         primary: { label: "Créer", disabled: !S.status.sel, run: doAdjust },
       };
     }
@@ -1038,7 +1044,16 @@ VIEWS.tools = {
     };
   },
 };
-function doAdjust() { run(call("adjust", { single: !!tool("adjSingle"), name: tool("adjName") }), (n) => `${plural(n, "calque")} d'effets créé${n > 1 ? "s" : ""}`).catch(() => {}); }
+function doAdjust() {
+  const isNull = tool("adjKind") === "null";
+  run(call("adjust", { kind: tool("adjKind"), single: !!tool("adjSingle"), name: tool(isNull ? "nullName" : "adjName"), parent: !!tool("nullParent") }),
+    (n) => isNull ? (n > 1 ? `${n} objets nuls créés` : "1 objet nul créé") + (tool("nullParent") ? " et lié" + (n > 1 ? "s" : "") : "") : `${plural(n, "calque")} d'effets créé${n > 1 ? "s" : ""}`).catch(() => {});
+}
+function syncQuickTip() {
+  const isNull = tool("adjKind") === "null";
+  $("#qAdj").setAttribute("data-tip", isNull ? "Objet nul sur la sélection" : "Calque d'effets sur la sélection");
+  $("#qAdj").innerHTML = isNull ? ICON.nul : ICON.adj;
+}
 function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
 
 // démo : 4 calques (ordre de pile 1→4), avec un ordre de sélection et des positions de départ d'exemple
@@ -1071,11 +1086,13 @@ function seqPreview() {
   return [h("span", { class: "chip" }, `Aperçu · ${orderTxt}`), tl];
 }
 function adjPreview() {
-  const single = !!tool("adjSingle"), clips = [[0, 35], [28, 30], [62, 38]];
+  const single = !!tool("adjSingle"), clips = [[0, 35], [28, 30], [62, 38]], isNull = tool("adjKind") === "null";
+  const nm = tool(isNull ? "nullName" : "adjName"), cls = isNull ? "nul" : "adj";
   const tl = h("div", { class: "tl" });
   const lane = (cls, left, width, txt) => h("div", { class: "lane" }, h("div", { class: "track2 full" }, h("div", { class: "bar " + cls, style: { left: left + "%", width: width + "%" } }, txt)));
-  if (single) tl.append(lane("adj", 0, 100, tool("adjName")));
-  clips.forEach(([st, w], i) => { if (!single) tl.append(lane("adj", st, w, tool("adjName"))); tl.append(lane("", st, w, `Clip ${i + 1}`)); });
+  const link = isNull && tool("nullParent") ? " ↳" : "";
+  if (single) tl.append(lane(cls, 0, 100, nm));
+  clips.forEach(([st, w], i) => { if (!single) tl.append(lane(cls, st, w, nm)); tl.append(lane("", st, w, `Clip ${i + 1}` + link)); });
   tl.append(h("div", { class: "ruler" }));
   return [h("span", { class: "chip" }, "Aperçu"), tl];
 }
@@ -1309,6 +1326,7 @@ async function init() {
   $("#sideClose").onclick = () => openDrawer(false);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") openDrawer(false); });
   $("#qAdj").onclick = doAdjust;
+  syncQuickTip();
   $("#qSeq").onclick = doSequence;
   $("#qReload").onclick = reloadWithUpdate;
   $("#qReload").setAttribute("data-tip", "Recharger (vérifie les mises à jour)");
@@ -1329,6 +1347,7 @@ async function init() {
   if (set().uiTab && VIEWS[set().uiTab]) S.tab = set().uiTab;
   try { S.status = await call("status"); setConn(true); $("#compName").textContent = S.status.comp || "Aucune comp"; } catch (e) { setConn(false); }
   render();
+  syncQuickTip();
   setInterval(pollNow, 1000);
   afterUpdateNotice();
   silentCheck();

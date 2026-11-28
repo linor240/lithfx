@@ -429,10 +429,35 @@
         L.outPoint = outT;
         return L;
     }
+    function addNullLayer(c, inT, outT, name) {
+        var L = c.layers.addNull(Math.max(c.duration, outT - inT));
+        L.name = name;
+        L.label = 1;
+        L.startTime = inT;
+        L.inPoint = inT;
+        L.outPoint = outT;
+        return L;
+    }
+    // un nul prend la place du calque (position) puis devient son parent, sans le faire bouger
+    function linkToNull(N, L, c, t, placeOnLayer) {
+        try {
+            if (placeOnLayer && L.property("ADBE Transform Group").property("ADBE Position")) {
+                var par = L.parent;
+                if (par) L.parent = null;
+                var p = getPos(L, t);
+                if (par) L.parent = par;
+                setPos(N, p[0], p[1], t);
+            }
+        } catch (e) { }
+        try { if (L.parent) N.parent = L.parent; L.parent = N; } catch (e) { }
+    }
+    // kind : "adj" (calque d'effets) ou "null" (objet nul) ; parent : lier les calques au nul
     API.adjust = function (a) {
-        var c = comp(), layers = selection(c), name = trim(a.name || "") || "Adjustment";
-        return undo("Calque d'effets", function () {
-            var created = [], i;
+        var c = comp(), layers = selection(c), isNull = a.kind === "null";
+        var name = trim(a.name || "") || (isNull ? "Null" : "Adjustment");
+        var make = isNull ? addNullLayer : addAdj;
+        return undo(isNull ? "Objet nul" : "Calque d'effets", function () {
+            var created = [], i, t = c.time;
             if (a.single) {
                 var top = layers[0], inT = layers[0].inPoint, outT = layers[0].outPoint;
                 for (i = 1; i < layers.length; i++) {
@@ -440,11 +465,13 @@
                     if (layers[i].inPoint < inT) inT = layers[i].inPoint;
                     if (layers[i].outPoint > outT) outT = layers[i].outPoint;
                 }
-                var A = addAdj(c, inT, outT, name); A.moveBefore(top); created.push(A);
+                var A = make(c, inT, outT, name); A.moveBefore(top); created.push(A);
+                if (isNull && a.parent) for (i = 0; i < layers.length; i++) linkToNull(A, layers[i], c, t, layers.length === 1);
             } else {
                 for (i = 0; i < layers.length; i++) {
-                    var B = addAdj(c, layers[i].inPoint, layers[i].outPoint, name);
+                    var B = make(c, layers[i].inPoint, layers[i].outPoint, name);
                     B.moveBefore(layers[i]); created.push(B);
+                    if (isNull && a.parent) linkToNull(B, layers[i], c, t, true);
                 }
             }
             for (i = 0; i < layers.length; i++) layers[i].selected = false;
@@ -643,5 +670,5 @@
         return files.length;
     };
 
-    FK.version = "2.3";
+    FK.version = "2.5";
 })();

@@ -1,16 +1,12 @@
 {
-  "version": "3.4",
+  "version": "3.5",
   "notes": [
-    "Le nom redevient LithFX (menu Fenêtre > Extensions > LithFX après redémarrage d'After Effects)",
-    "Apparence « Lith » refaite : noir doux, panneau arrondi détouré, élément actif en pastille sombre avec barre néon magenta",
-    "Matière Glace (liquid glass) adaptée au nouveau style"
+    "Transitions douces : la pastille de sélection glisse d'un élément à l'autre (liste, onglets, sélecteurs)",
+    "Le contenu apparaît en fondu quand tu changes d'outil"
   ],
-  "restart": true,
+  "restart": false,
   "files": [
-    "CSXS/manifest.xml",
-    "index.html",
     "css/style.css",
-    "js/main.js",
-    "jsx/host.jsx"
+    "js/main.js"
   ]
 }

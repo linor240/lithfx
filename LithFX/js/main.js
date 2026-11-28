@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.4";
+const VERSION = "3.5";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -160,14 +160,41 @@ function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, di
   el.paint = paint;
   return el;
 }
+
+// ---------- glissement de la pastille de sélection (d'un élément à l'autre)
+const reduceMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+function slideHighlight(container, oldRect, newEl) {
+  if (!oldRect || !newEl || !container || reduceMotion()) return;
+  const cr = container.getBoundingClientRect(), nr = newEl.getBoundingClientRect();
+  if (!nr.width || (Math.abs(oldRect.top - nr.top) < 1 && Math.abs(oldRect.left - nr.left) < 1)) return;
+  const pos = (r) => ({ x: r.left - cr.left + container.scrollLeft, y: r.top - cr.top + container.scrollTop });
+  const a = pos(oldRect), b = pos(nr);
+  const g = document.createElement(newEl.tagName);
+  g.tabIndex = -1;
+  g.className = newEl.className.replace(/\bhl-hide\b/g, "") + " hl-ghost";
+  g.setAttribute("aria-hidden", "true");
+  Object.assign(g.style, { position: "absolute", left: b.x + "px", top: b.y + "px", width: nr.width + "px", height: nr.height + "px", margin: "0", pointerEvents: "none", zIndex: "0" });
+  container.prepend(g);
+  newEl.classList.add("hl-hide");
+  const anim = g.animate([
+    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)`, width: oldRect.width + "px", height: oldRect.height + "px" },
+    { transform: "translate(0, 0)", width: nr.width + "px", height: nr.height + "px" },
+  ], { duration: 280, easing: "cubic-bezier(.3,.75,.2,1)" });
+  const done = () => { g.remove(); newEl.classList.remove("hl-hide"); };
+  anim.onfinish = done; anim.oncancel = done;
+}
 function seg(options, value, onChange) {
-  const wrap = h("div", { class: "seg" });
-  options.forEach(([val, text]) => {
-    wrap.append(h("button", { class: val === value ? "on" : "", onclick: () => {
-      [...wrap.children].forEach((b) => b.classList.remove("on"));
-      wrap.children[options.findIndex((o) => o[0] === val)].classList.add("on");
+  const wrap = h("div", { class: "seg" }), btns = [];
+  options.forEach(([val, text], i) => {
+    const b = h("button", { class: val === value ? "on" : "", onclick: () => {
+      const old = btns.find((x) => x.classList.contains("on"));
+      const oldRect = old && old !== b ? old.getBoundingClientRect() : null;
+      btns.forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      slideHighlight(wrap, oldRect, b);
       onChange(val);
-    } }, text));
+    } }, text);
+    btns.push(b); wrap.append(b);
   });
   return wrap;
 }
@@ -1767,10 +1794,13 @@ function themeMenu() {
 // ============================================================ rendu
 let current = null;
 function renderTabs() {
-  const nav = $("#tabs"); nav.innerHTML = "";
+  const nav = $("#tabs"), prev = nav.querySelector(".tab.on:not(.hl-ghost)"), oldRect = prev ? prev.getBoundingClientRect() : null;
+  nav.innerHTML = "";
   TABS.forEach((t) => nav.append(h("button", { class: "tab" + (S.tab === t.id ? " on" : ""), "data-tip": t.title, html: t.iconHtml || t.icon,
     onclick: () => { S.tab = t.id; set().uiTab = t.id; persist(); $("#sideSearch").value = S.q[t.id] || ""; openDrawer(false); render(); } })));
+  slideHighlight(nav, oldRect, nav.querySelector(".tab.on"));
 }
+let lastSideTab = null, lastMainKey = null;
 function renderSide() {
   const v = VIEWS[S.tab];
   $("#sideTitle").textContent = v.head;
@@ -1778,8 +1808,11 @@ function renderSide() {
   $("#sideCount").textContent = v.count();
   $("#sideSearchWrap").style.display = v.search ? "" : "none";
   const list = $("#sideList"), st = list.scrollTop;
+  const prev = lastSideTab === S.tab ? list.querySelector(".item.on:not(.hl-ghost)") : null, oldRect = prev ? prev.getBoundingClientRect() : null;
   list.innerHTML = ""; list.append(...v.list());
   list.scrollTop = st;
+  slideHighlight(list, oldRect, list.querySelector(".item.on"));
+  lastSideTab = S.tab;
   const foot = $("#sideFoot"); foot.innerHTML = "";
   if (v.foot) foot.append(...v.foot());
 }
@@ -1796,6 +1829,11 @@ function renderMain() {
   stopLoops(); curveEditorUpdate = null; curveCss = null; curveFields = [];
   const body = $("#mainBody"), st = body.scrollTop;
   current = VIEWS[S.tab].main();
+  const key = S.tab + "|" + current.title.replace(/ \(modifiée\)$/, "");
+  if (lastMainKey !== null && key !== lastMainKey && !reduceMotion()) {
+    body.classList.remove("enter"); void body.offsetWidth; body.classList.add("enter");
+  }
+  lastMainKey = key;
   $("#mainTitle").textContent = current.title;
   const ha = $("#headActions"); ha.innerHTML = ""; if (current.head) ha.append(...current.head);
   body.innerHTML = "";

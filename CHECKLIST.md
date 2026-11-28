@@ -71,11 +71,11 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.7** « Inverser » et « Démarrer à l'indicateur de temps » font ce que montre l'aperçu.
 - [ ] **7.8** Les boutons ronds en haut (calque d'effets / nul, enchaîner) font la même chose que dans Outils.
 
-## 7 bis. Apparition brûlée
-- [ ] **7.9** Sur un solide ou une vidéo : « Créer » ajoute une précomp « LithFX Carte feu » masquée et 2 copies (bord feu, bord charbon) sous le calque.
-- [ ] **7.10** En lisant : le calque apparaît des bords vers le centre, avec un bord orange lumineux.
-- [ ] **7.11** « Disparition » : le calque brûle et disparaît à la fin du calque.
-- [ ] **7.12** Déplacer les 2 images clés du Balayage en dégradé change la durée, et les bords suivent.
+## 7 bis. Shake
+- [ ] **7.9** Indicateur sur une coupe, calque sélectionné > « Ajouter un shake » : secousse forte + léger dézoom, qui s'arrête au bout de 12 images.
+- [ ] **7.10** Ajoute un 2e shake plus loin : les deux fonctionnent (une seule expression, « hits » contient 2 instants).
+- [ ] **7.11** Les bords du calque ne se voient pas pendant la secousse (sinon augmente le dézoom).
+- [ ] **7.12** « Retirer » enlève les secousses, le calque revient à sa position.
 
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.

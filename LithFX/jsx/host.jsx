@@ -691,125 +691,101 @@
         return API.checkSetup();
     };
 
-    // ------------------------------------------------------------------ apparition brûlée
-    // Carte (dégradé radial + bruit en Incrustation) dans une précomp, Balayage en dégradé animé
-    // sur le calque, puis copies en dessous (bord incandescent, bord charbonneux) un peu « en avance ».
-    function lithFolder() {
-        for (var i = 1; i <= app.project.numItems; i++) {
-            var it = app.project.item(i);
-            if (it instanceof FolderItem && it.name === "LithFX") return it;
-        }
-        return app.project.items.addFolder("LithFX");
+
+    // ------------------------------------------------------------------ shake (expressions)
+    // Un « impact » = un instant de départ. Plusieurs impacts sur un même calque s'additionnent.
+    var SHAKE_TAG = "// LithFX Shake";
+    function readHits(expr) {
+        var m = /var hits = \[([^\]]*)\]/.exec(expr || "");
+        if (!m) return [];
+        var out = [], parts = m[1].split(",");
+        for (var i = 0; i < parts.length; i++) { var v = parseFloat(parts[i]); if (!isNaN(v)) out.push(v); }
+        return out;
     }
-    // cherche un paramètre d'effet par nom (anglais / français), sinon par nom interne
-    function param(fx, names, match) {
-        if (match) { try { var m = fx.property(match); if (m) return m; } catch (e) { } }
-        for (var i = 1; i <= fx.numProperties; i++) {
-            var p = fx.property(i);
-            for (var j = 0; j < names.length; j++) if (p.name === names[j]) return p;
-        }
-        return null;
+    function shakeHeader(hits, a, fr) {
+        return SHAKE_TAG + " — modifiable : hits = instants (s), d = durée, amp = force\n" +
+            "var hits = [" + hits.join(", ") + "];\n" +
+            "var d = " + a.frames + " * thisComp.frameDuration, freq = " + a.freq + ";\n";
     }
-    function firstColorParam(fx) {
-        for (var i = 1; i <= fx.numProperties; i++) {
-            try { if (fx.property(i).propertyValueType === PropertyValueType.COLOR) return fx.property(i); } catch (e) { }
-        }
-        return null;
+    // décroissance : très fort au début, 0 à la fin
+    var ENV = "var k = 1 - t / d, env = k * k * k;\n";
+    function exprMove(hits, a, fr, amp, seed, oneD) {
+        return shakeHeader(hits, a, fr) +
+            "var amp = " + amp + ", off = " + (oneD ? "0" : "[0, 0]") + ";\n" +
+            "for (var i = 0; i < hits.length; i++) {\n" +
+            "  var t = time - hits[i];\n" +
+            "  if (t >= 0 && t <= d) {\n    " + ENV.replace("\n", "\n    ") +
+            "seedRandom(" + seed + " + i * 13);\n" +
+            (oneD
+                ? "    off += wiggle(freq, amp * env) - value;\n"
+                : "    var w = sub(wiggle(freq, amp * env), value);\n    off = add(off, [w[0], w[1]]);\n") +
+            "  }\n}\n" +
+            (oneD ? "value + off;" : "value.length > 2 ? add(value, [off[0], off[1], 0]) : add(value, off);");
     }
-    function setP(p, v) { try { if (p) p.setValue(v); } catch (e) { } }
-    function hexRGBA(h) { var c = hexToRgb(h) || [1, 0.42, 0]; return [c[0], c[1], c[2], 1]; }
-    function burnMap(c, name, noiseScale) {
-        var mc = app.project.items.addComp(name, c.width, c.height, c.pixelAspect, Math.max(c.duration, 1), c.frameRate);
-        mc.parentFolder = lithFolder();
-        var g = mc.layers.addSolid([0, 0, 0], "Dégradé", c.width, c.height, c.pixelAspect, mc.duration);
-        var ramp = g.property("ADBE Effect Parade").addProperty("ADBE Ramp");
-        setP(ramp.property("ADBE Ramp-0001"), [c.width / 2, c.height / 2]);       // début : centre
-        setP(ramp.property("ADBE Ramp-0002"), [0, 0, 0, 1]);                       // noir au centre
-        setP(ramp.property("ADBE Ramp-0003"), [c.width * 0.875, c.height * 0.875]); // fin : vers le coin
-        setP(ramp.property("ADBE Ramp-0004"), [1, 1, 1, 1]);                       // blanc sur les bords
-        setP(ramp.property("ADBE Ramp-0005"), 2);                                  // radial
-        var nz = mc.layers.addSolid([0, 0, 0], "Bruit", c.width, c.height, c.pixelAspect, mc.duration);
-        var fn = nz.property("ADBE Effect Parade").addProperty("ADBE Fractal Noise");
-        setP(param(fn, ["Contrast", "Contraste"], "ADBE Fractal Noise-0004"), 120);
-        setP(param(fn, ["Scale", "Échelle"]), noiseScale || 100);
-        var evo = param(fn, ["Evolution", "Évolution"]);
-        try { if (evo) evo.expression = "time*140"; } catch (e) { }
-        nz.blendingMode = BlendingMode.OVERLAY;
-        return mc;
+    function exprZoom(hits, a, fr) {
+        return shakeHeader(hits, a, fr) +
+            "var zoom = " + a.zoom + ", z = 0;\n" +
+            "for (var i = 0; i < hits.length; i++) {\n" +
+            "  var t = time - hits[i];\n" +
+            "  if (t >= 0 && t <= d) { var k = 1 - t / d; z += zoom * k * k * k; }\n" +
+            "}\n" +
+            "mul(value, 1 + z / 100);";
     }
-    function keyWipe(p, t0, t1, v0, v1) {
-        p.setValueAtTime(t0, v0);
-        p.setValueAtTime(t1, v1);
-        try {
-            var ease = [new KeyframeEase(0, 60)];
-            p.setTemporalEaseAtKey(p.nearestKeyIndex(t0), ease, ease);
-            p.setTemporalEaseAtKey(p.nearestKeyIndex(t1), ease, ease);
-        } catch (e) { }
-    }
-    API.burn = function (a) {
-        var c = comp(), layers = selection(c);
-        var dur = Math.max(0.1, a.dur || 1.5), edge = Math.max(0.5, a.edge || 4), color = a.color || "#FF6A00";
-        return undo("Apparition brûlée", function () {
-            var n = 0, warn = [];
+    function isShake(p) { try { return p && p.expression && p.expression.indexOf(SHAKE_TAG) === 0; } catch (e) { return false; } }
+    function freeOrShake(p) { try { return p && p.canSetExpression && (!p.expression || isShake(p)); } catch (e) { return false; } }
+
+    API.shake = function (a) {
+        var c = comp(), layers = selection(c), fr = c.frameDuration;
+        a.frames = Math.max(2, Math.round(a.frames || 12));
+        a.freq = a.freq || 14;
+        return undo("Shake", function () {
+            var n = 0, skipped = [];
             for (var i = 0; i < layers.length; i++) {
-                var L = layers[i];
-                if (!(L instanceof AVLayer) || L.adjustmentLayer) continue;
-                var t0 = a.dir === -1 ? L.outPoint - dur : L.inPoint, t1 = t0 + dur;
-                var from = a.dir === -1 ? 0 : 100, to = a.dir === -1 ? 100 : 0;
-
-                // 1) carte du feu
-                var mc = burnMap(c, "LithFX Carte feu · " + L.name, a.noise);
-                var ml = c.layers.add(mc);
-                ml.name = "LithFX Carte feu · " + L.name;
-                ml.enabled = false;
-                ml.shy = true;
-                ml.moveAfter(L);
-
-                // 2) balayage sur le calque
-                var gw = L.property("ADBE Effect Parade").addProperty("ADBE Gradient Wipe");
-                var gwIdx = gw.propertyIndex;
-                setP(gw.property("ADBE Gradient Wipe-0002"), Math.max(2, edge * 1.5)); // adoucissement
-                var comp1 = L.property("ADBE Effect Parade").property(gwIdx).property("ADBE Gradient Wipe-0001");
-                keyWipe(comp1, t0, t1, from, to);
-
-                // 3) copies « en avance » : bord incandescent puis bord charbonneux
-                var bands = [{ off: edge, col: color, glow: a.glow !== false, add: true, label: "bord feu" }];
-                if (a.char !== false) bands.push({ off: edge * 2, col: "#1A0A04", glow: false, add: false, label: "bord charbon" });
-                var below = L;
-                for (var b = 0; b < bands.length; b++) {
-                    var B = L.duplicate();
-                    B.name = L.name + " · " + bands[b].label;
-                    B.moveAfter(below);
-                    below = B;
-                    var bfx = B.property("ADBE Effect Parade");
-                    var bc = bfx.property(gwIdx).property("ADBE Gradient Wipe-0001");
-                    while (bc.numKeys > 0) bc.removeKey(1);
-                    bc.expression = 'thisComp.layer("' + L.name.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '").effect(' + gwIdx + ')(1) - ' + bands[b].off;
-                    var fill = bfx.addProperty("ADBE Fill");
-                    var fc = firstColorParam(fill);
-                    if (fc) fc.setValue(hexRGBA(bands[b].col)); else warn.push("Remplissage");
-                    if (bands[b].glow) {
-                        try {
-                            var gl = B.property("ADBE Effect Parade").addProperty("ADBE Glo2");
-                            setP(param(gl, ["Glow Radius", "Rayon de la lueur", "Rayon lumineux"]), 30);
-                            setP(param(gl, ["Glow Intensity", "Intensité de la lueur", "Intensité lumineuse"]), 1.6);
-                        } catch (e) { warn.push("Lueur"); }
-                    }
-                    if (bands[b].add) B.blendingMode = BlendingMode.ADD;
+                var L = layers[i], tr = L.property("ADBE Transform Group");
+                if (!tr || !tr.property("ADBE Position")) continue;
+                var t0 = a.atLayerStart ? L.inPoint : c.time;
+                t0 = Math.round(t0 / fr) * fr;
+                var pos = tr.property("ADBE Position"), sep = pos.dimensionsSeparated;
+                var px = sep ? tr.property("ADBE Position_0") : pos, py = sep ? tr.property("ADBE Position_1") : null;
+                var sc = tr.property("ADBE Scale"), ro = tr.property("ADBE Rotate Z");
+                if (!freeOrShake(px) || (sep && !freeOrShake(py))) { skipped.push(L.name); continue; }
+                // instants existants + le nouveau
+                var hits = readHits(px.expression), key = Math.round(t0 * 1000) / 1000, found = false;
+                for (var h = 0; h < hits.length; h++) if (Math.abs(hits[h] - key) < fr / 2) found = true;
+                if (!found) hits.push(key);
+                hits.sort(function (x, y) { return x - y; });
+                if (sep) {
+                    px.expression = exprMove(hits, a, fr, a.amp, 7, true);
+                    py.expression = exprMove(hits, a, fr, a.amp, 19, true);
+                } else {
+                    px.expression = exprMove(hits, a, fr, a.amp, 7, false);
                 }
-
-                // 4) toutes les copies lisent la même carte (index à jour après les déplacements)
-                var all = [L];
-                for (var k = 1; k <= bands.length; k++) all.push(c.layer(L.index + k));
-                for (var q = 0; q < all.length; q++) {
-                    try { all[q].property("ADBE Effect Parade").property(gwIdx).property("ADBE Gradient Wipe-0003").setValue(ml.index); } catch (e) { warn.push("Calque de dégradé"); }
-                }
+                if (sc && freeOrShake(sc)) sc.expression = a.zoom > 0 ? exprZoom(hits, a, fr) : "";
+                if (ro && freeOrShake(ro)) ro.expression = a.rot > 0 ? exprMove(hits, a, fr, a.rot, 31, true) : "";
+                if (a.motionBlur) { try { L.motionBlur = true; c.motionBlur = true; } catch (e) { } }
                 n++;
             }
-            if (!n) throw new Error("Sélectionne un calque visible (vidéo, image, texte, forme…).");
-            return { count: n, warn: warn };
+            if (!n && skipped.length) throw new Error("La position de ces calques a déjà une expression : " + skipped.join(", "));
+            if (!n) throw new Error("Sélectionne un calque à secouer.");
+            return { count: n, skipped: skipped };
+        });
+    };
+    API.removeShake = function () {
+        var c = comp(), layers = selection(c);
+        return undo("Retirer le shake", function () {
+            var n = 0, names = ["ADBE Position", "ADBE Position_0", "ADBE Position_1", "ADBE Scale", "ADBE Rotate Z"];
+            for (var i = 0; i < layers.length; i++) {
+                var tr = layers[i].property("ADBE Transform Group"), had = false;
+                if (!tr) continue;
+                for (var j = 0; j < names.length; j++) {
+                    var p = tr.property(names[j]);
+                    if (isShake(p)) { p.expression = ""; had = true; }
+                }
+                if (had) n++;
+            }
+            return n;
         });
     };
 
-    FK.version = "2.7";
+    FK.version = "2.8";
 })();

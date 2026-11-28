@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "2.7";
+const VERSION = "2.8";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -83,7 +83,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { burnDir: 1, burnDur: 1.5, burnEdge: 4, burnColor: "#FF6A00", burnChar: true, burnGlow: true, burnNoise: 100, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1005,14 +1005,14 @@ VIEWS.tools = {
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
       group("Effets de calque"),
-      item({ t: "Apparition brûlée", s: "Le calque se révèle en brûlant", on: S.sel.tools === "burn", onclick: () => { S.sel.tools = "burn"; render(); } }),
+      item({ t: "Shake", s: "Secousse fluide + dézoom, qui s'éteint", on: S.sel.tools === "shake", onclick: () => { S.sel.tools = "shake"; render(); } }),
       group("LithFX"),
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
       item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
   },
   main() {
     if (S.sel.tools === "update") return updateView();
-    if (S.sel.tools === "burn") return burnView();
+    if (S.sel.tools === "shake") return shakeView();
     if (S.sel.tools === "adjust") {
       const isNull = tool("adjKind") === "null", nameKey = isNull ? "nullName" : "adjName";
       const nameInput = h("input", { class: "input", value: tool(nameKey), spellcheck: "false", style: { maxWidth: "240px" } });
@@ -1060,101 +1060,71 @@ function syncQuickTip() {
 }
 function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
 
-// ---------------------------------------------------------------- APPARITION BRÛLÉE
-function burnView() {
-  const colIn = h("input", { type: "color", value: tool("burnColor").toLowerCase() });
-  const sw2 = h("span", { class: "swatch", style: { background: tool("burnColor") } }, colIn);
-  colIn.addEventListener("input", () => { sw2.style.background = colIn.value; setTool("burnColor", colIn.value.toUpperCase()); });
+// ---------------------------------------------------------------- SHAKE
+function shakeView() {
+  const fps = S.status.fps || 25;
   return {
-    title: "Apparition brûlée",
-    head: [h("button", { class: "pill", onclick: () => { burnT0 = performance.now(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay }))],
-    previewKey: JSON.stringify(["burn", tool("burnDir"), tool("burnEdge"), tool("burnColor"), tool("burnChar"), tool("burnGlow"), tool("burnNoise"), tool("burnDur")]),
-    preview: burnPreview,
+    title: "Shake",
+    head: [h("button", { class: "pill", onclick: () => { shakeT0 = performance.now(); }, "data-tip": "Rejouer l'aperçu" }, lbl("Rejouer", ""), h("span", { html: ICON.replay })),
+           h("button", { class: "pill", onclick: () => run(call("removeShake"), (n) => n ? `Shake retiré de ${plural(n, "calque")}` : "Aucun shake LithFX sur la sélection").catch(() => {}), "data-tip": "Retire les shakes LithFX des calques sélectionnés" }, "Retirer")],
+    previewKey: JSON.stringify(["shake", tool("shakeFrames"), tool("shakeAmp"), tool("shakeRot"), tool("shakeZoom"), tool("shakeFreq"), fps]),
+    preview: shakePreview,
     body: [
       card(
-        row(h("span", { class: "label" }, "Direction"), seg([[1, "Apparition"], [-1, "Disparition"]], tool("burnDir"), (v) => setTool("burnDir", v))),
-        slider({ label: "Durée", min: 0.3, max: 5, step: 0.05, unit: "s", get: () => tool("burnDur"), set: (n) => setTool("burnDur", Math.round(n * 100) / 100) }),
-        slider({ label: "Épaisseur du bord", min: 1, max: 15, step: 0.5, unit: "%", get: () => tool("burnEdge"), set: (n) => setTool("burnEdge", n) }),
-        slider({ label: "Taille des flammèches", min: 30, max: 300, step: 5, unit: "%", get: () => tool("burnNoise"), set: (n) => setTool("burnNoise", Math.round(n)) })),
+        slider({ label: "Durée", min: 4, max: 30, step: 1, unit: "img", get: () => tool("shakeFrames"), set: (n) => setTool("shakeFrames", Math.round(n)) }),
+        slider({ label: "Force", min: 0, max: 150, step: 1, unit: "px", get: () => tool("shakeAmp"), set: (n) => setTool("shakeAmp", Math.round(n)) }),
+        slider({ label: "Dézoom", min: 0, max: 40, step: 0.5, unit: "%", get: () => tool("shakeZoom"), set: (n) => setTool("shakeZoom", n) }),
+        slider({ label: "Rotation", min: 0, max: 10, step: 0.1, unit: "°", get: () => tool("shakeRot"), set: (n) => setTool("shakeRot", Math.round(n * 10) / 10) }),
+        slider({ label: "Vitesse", min: 4, max: 30, step: 1, unit: "Hz", get: () => tool("shakeFreq"), set: (n) => setTool("shakeFreq", Math.round(n)) })),
       card(
-        row(h("span", { class: "label" }, "Couleur du feu"), h("div", { class: "xy" }, seg([["#FF6A00", "Orange"], ["#FFB000", "Or"], ["#3FA9FF", "Bleu"]], tool("burnColor"), (v) => { setTool("burnColor", v); render(); }), sw2)),
-        row(h("span", { class: "label" }, "Lueur"), sw(!!tool("burnGlow"), (v) => setTool("burnGlow", v))),
-        row(h("span", { class: "label" }, "Bord charbonneux"), sw(!!tool("burnChar"), (v) => setTool("burnChar", v)))),
-      h("div", { class: "hint" }, "Crée une carte du feu (précomp masquée, rangée dans le dossier « LithFX »), un Balayage en dégradé animé sur le calque, puis des copies juste en dessous pour le bord incandescent et le bord charbonneux. Tout reste modifiable dans la timeline : la durée se règle en déplaçant les 2 images clés du calque."),
+        row(h("span", { class: "label" }, "Départ"), seg([["cti", "Indicateur de temps"], ["start", "Début du calque"]], tool("shakeStart"), (v) => setTool("shakeStart", v))),
+        row(h("span", { class: "label" }, "Flou de mouvement"), sw(!!tool("shakeMB"), (v) => setTool("shakeMB", v)))),
+      h("div", { class: "hint" }, "Place l'indicateur de temps sur la coupe, sélectionne le calque, puis « Ajouter ». Recommence à chaque coupe : les secousses s'additionnent sur le même calque. Le dézoom part agrandi pour que les bords ne se voient pas pendant la secousse. Pour secouer tout un plan composé de plusieurs calques, précompose-les d'abord."),
     ],
-    primary: { label: "Créer", disabled: !S.status.sel, run: doBurn },
+    primary: { label: "Ajouter un shake", disabled: !S.status.sel, run: doShake },
   };
 }
-function doBurn() {
-  run(call("burn", { dir: tool("burnDir"), dur: tool("burnDur"), edge: tool("burnEdge"), color: tool("burnColor"), char: !!tool("burnChar"), glow: !!tool("burnGlow"), noise: tool("burnNoise") }),
-    (r) => `Apparition brûlée sur ${plural(r.count, "calque")}` + (r.warn && r.warn.length ? ` (à vérifier : ${r.warn.join(", ")})` : "")).catch(() => {});
+function doShake() {
+  run(call("shake", { frames: tool("shakeFrames"), amp: tool("shakeAmp"), rot: tool("shakeRot"), zoom: tool("shakeZoom"), freq: tool("shakeFreq"), atLayerStart: tool("shakeStart") === "start", motionBlur: !!tool("shakeMB") }),
+    (r) => `Shake ajouté sur ${plural(r.count, "calque")}` + (r.skipped && r.skipped.length ? ` (ignoré : ${r.skipped.join(", ")}, position déjà sous expression)` : "")).catch(() => {});
 }
-// aperçu : même principe qu'After Effects (carte = dégradé radial + bruit en incrustation, seuil animé)
-let burnT0 = 0, burnMapCache = null;
-function valueNoise(w, hgt, scale, seed) {
-  const g = (x, y) => { const v = Math.sin((x * 127.1 + y * 311.7 + seed) * 0.0174) * 43758.5453; return v - Math.floor(v); };
-  const out = new Float32Array(w * hgt);
-  let amp = 1, tot = 0, freq = 1 / scale;
-  for (let o = 0; o < 4; o++) {
-    for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) {
-      const fx = x * freq, fy = y * freq, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-      const a = g(ix, iy), b = g(ix + 1, iy), c = g(ix, iy + 1), d = g(ix + 1, iy + 1);
-      out[y * w + x] += amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
-    }
-    tot += amp; amp *= 0.5; freq *= 2;
-  }
-  for (let i = 0; i < out.length; i++) out[i] = Math.min(1, Math.max(0, (out[i] / tot - 0.5) * 1.1 + 0.5));
-  return out;
+let shakeT0 = 0;
+function sNoise(x, sd) {
+  const r = (n) => { const v = Math.sin(n * 12.9898 + sd * 78.233) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  const i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f);
+  return r(i) + (r(i + 1) - r(i)) * k;
 }
-function burnPreview() {
-  const W = 320, H = 180, scale = 22 * (tool("burnNoise") / 100);
-  const key = `${scale}`;
-  if (!burnMapCache || burnMapCache.key !== key) {
-    const nz = valueNoise(W, H, scale, 3), map = new Float32Array(W * H), rmax = Math.hypot(W * 0.375, H * 0.375) * Math.SQRT2;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const gr = Math.min(1, Math.hypot(x - W / 2, y - H / 2) / rmax), n = nz[y * W + x];
-      map[y * W + x] = gr < 0.5 ? 2 * gr * n : 1 - 2 * (1 - gr) * (1 - n); // incrustation
-    }
-    burnMapCache = { key, map };
-  }
-  const map = burnMapCache.map;
-  // image de démonstration (le « calque »)
-  const src = document.createElement("canvas"); src.width = W; src.height = H;
-  const sx = src.getContext("2d"), grad = sx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, "#3d9dff"); grad.addColorStop(1, "#7a5cff");
-  sx.fillStyle = grad; sx.fillRect(0, 0, W, H);
-  sx.fillStyle = "#fff"; sx.font = "700 40px -apple-system, Segoe UI, sans-serif"; sx.textAlign = "center"; sx.textBaseline = "middle"; sx.fillText("LithFX", W / 2, H / 2);
-  const img = sx.getImageData(0, 0, W, H).data;
-  const cv = h("canvas", { width: W, height: H, class: "burncv" });
-  const glowCv = h("canvas", { width: W, height: H, class: "burncv glow" });
-  const ctx = cv.getContext("2d"), gtx = glowCv.getContext("2d");
-  const out = ctx.createImageData(W, H), gout = gtx.createImageData(W, H);
-  const fc = hexToRgb255(tool("burnColor")), dir = tool("burnDir"), dur = tool("burnDur"), edge = tool("burnEdge") / 100;
-  const soft = Math.max(0.02, edge * 1.5), useChar = !!tool("burnChar"), useGlow = !!tool("burnGlow");
-  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-  const vis = (m, comp) => Math.max(0, Math.min(1, (m - comp) / soft + 0.5));
-  burnT0 = performance.now();
+function shakePreview() {
+  const fps = S.status.fps || 25, F = tool("shakeFrames"), d = F / fps;
+  const amp = tool("shakeAmp"), rot = tool("shakeRot"), zoom = tool("shakeZoom"), freq = tool("shakeFreq");
+  const card2 = h("div", { class: "shk-layer" }, "LithFX");
+  const frame = h("div", { class: "shk-frame" }, card2);
+  // courbe d'intensité (forte au début, 0 à la fin) + tête de lecture
+  const W = 260, H = 56, ns = "http://www.w3.org/2000/svg";
+  const g = document.createElementNS(ns, "svg"); g.setAttribute("viewBox", `0 0 ${W} ${H + 16}`); g.setAttribute("class", "shk-env");
+  let pts = ""; for (let i = 0; i <= 60; i++) { const k = 1 - i / 60; pts += `${(i / 60) * W},${H - k * k * k * (H - 4)} `; }
+  const area = document.createElementNS(ns, "polyline"); area.setAttribute("points", pts); area.setAttribute("class", "env");
+  const ph = document.createElementNS(ns, "line"); ph.setAttribute("y1", 0); ph.setAttribute("y2", H); ph.setAttribute("class", "ph");
+  const lab = document.createElementNS(ns, "text"); lab.setAttribute("x", W); lab.setAttribute("y", H + 13); lab.setAttribute("text-anchor", "end"); lab.setAttribute("class", "lab"); lab.textContent = `${F} images`;
+  const lab0 = document.createElementNS(ns, "text"); lab0.setAttribute("x", 0); lab0.setAttribute("y", H + 13); lab0.setAttribute("class", "lab"); lab0.textContent = "coupe";
+  g.append(area, ph, lab, lab0);
+  shakeT0 = performance.now();
   loop((now) => {
-    const t = (now - burnT0) / 1000 - 0.3, total = dur + 1;
-    const p = Math.max(0, Math.min(1, t / dur));
-    const C = dir === 1 ? 1 - ease(p) : ease(p);
-    for (let i = 0, j = 0; i < map.length; i++, j += 4) {
-      const m = map[i], aImg = vis(m, C), aEdge = vis(m, C - edge), aChar = useChar ? vis(m, C - 2 * edge) : 0;
-      // fond, puis bord charbonneux (brun très sombre)
-      let r = 26 + (40 - 26) * aChar, g = 26 + (14 - 26) * aChar, b = 29 + (8 - 29) * aChar;
-      const ea = Math.max(0, aEdge - aImg);
-      r = Math.min(255, r + fc[0] * ea); g = Math.min(255, g + fc[1] * ea); b = Math.min(255, b + fc[2] * ea);
-      r = r + (img[j] - r) * aImg; g = g + (img[j + 1] - g) * aImg; b = b + (img[j + 2] - b) * aImg;
-      out.data[j] = r; out.data[j + 1] = g; out.data[j + 2] = b; out.data[j + 3] = 255;
-      gout.data[j] = fc[0]; gout.data[j + 1] = fc[1]; gout.data[j + 2] = fc[2]; gout.data[j + 3] = useGlow ? ea * 255 : 0;
+    const lead = 0.5, hold = 0.7, total = lead + d + hold;
+    let t = ((now - shakeT0) / 1000) % total - lead;
+    t = Math.floor(t * fps) / fps; // à la cadence de la comp, comme dans AE
+    let x = 0, y = 0, r = 0, z = 0, p = -1;
+    if (t >= 0 && t <= d) {
+      const k = 1 - t / d, env = k * k * k;
+      const sc = Math.max(0.15, (frame.clientWidth || 400) / (S.status.w || 1920));
+      x = sNoise(freq * t, 7) * amp * env * sc; y = sNoise(freq * t + 37, 7) * amp * env * sc;
+      r = sNoise(freq * t, 31) * rot * env; z = zoom * env; p = t / d;
     }
-    ctx.putImageData(out, 0, 0); gtx.putImageData(gout, 0, 0);
-    if (t > total) burnT0 = now; // boucle
+    card2.style.transform = `translate(${x}px, ${y}px) rotate(${r}deg) scale(${1 + z / 100})`;
+    const px = p < 0 ? -10 : p * W; ph.setAttribute("x1", px); ph.setAttribute("x2", px);
   });
-  return [h("span", { class: "chip" }, "Aperçu"), h("div", { class: "burnbox" }, cv, glowCv)];
+  return [h("span", { class: "chip" }, `Aperçu · ${fps} i/s`), h("div", { class: "shk-wrap" }, frame, g)];
 }
-function hexToRgb255(hx) { const m = /^#?([0-9a-f]{6})$/i.exec(hx || ""); const v = m ? parseInt(m[1], 16) : 0xff6a00; return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
 
 // démo : 4 calques (ordre de pile 1→4), avec un ordre de sélection et des positions de départ d'exemple
 const DEMO = [

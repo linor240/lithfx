@@ -1,0 +1,13 @@
+{
+  "version": "2.2",
+  "notes": [
+    "Mises à jour automatiques via le bouton Recharger"
+  ],
+  "restart": false,
+  "files": [
+    "css/style.css",
+    "index.html",
+    "js/main.js",
+    "jsx/host.jsx"
+  ]
+}

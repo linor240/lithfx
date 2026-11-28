@@ -1,0 +1,1295 @@
+/* LithFX — panneau HTML (CEP) pour After Effects */
+"use strict";
+
+const VERSION = "2.2";
+const CEP = window.__adobe_cep__;
+
+// ============================================================ helpers DOM
+const $ = (s) => document.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const k in props) {
+    const v = props[k];
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
+    else if (k === "html") e.innerHTML = v;
+    else if (k === "value") e.value = v;
+    else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2).toLowerCase(), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+const NS = "http://www.w3.org/2000/svg";
+function s(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+const svg = (inner, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const ICON = {
+  move: svg('<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  curve: svg('<path d="M4 20C11 20 9 4 20 4"/><circle cx="4" cy="20" r="1.3"/><circle cx="20" cy="4" r="1.3"/>'),
+  sparkle: svg('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
+  star: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>'),
+  starFill: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg>',
+  starLine: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>', 16),
+  timeline: svg('<path d="M4 7h9M7 12h11M10 17h10"/><circle cx="16" cy="7" r="1.6"/>'),
+  adj: svg('<rect x="4" y="9" width="16" height="10" rx="2"/><path d="M7 5h10M12 12v4M10 14h4"/>'),
+  seq: svg('<rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="10" y="9" width="5" height="6" rx="1.5"/><rect x="16" y="9" width="5" height="6" rx="1.5"/>'),
+  reload: svg('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>'),
+  replay: svg('<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>', 14),
+  play: svg('<path d="M8 5.5v13l10-6.5z"/>', 15),
+};
+
+// ============================================================ pont avec After Effects
+function evalRaw(code) {
+  return new Promise((res, rej) => {
+    if (!CEP) { rej(new Error("Hors d'After Effects")); return; }
+    CEP.evalScript(code, (r) => res(r));
+  });
+}
+function call(name, args) {
+  const code = `FK.run(${JSON.stringify(name)}, ${JSON.stringify(JSON.stringify(args || {}))})`;
+  return evalRaw(code).then((r) => {
+    if (!r || r === "EvalScript error.") throw new Error("After Effects n'a pas répondu (script non chargé ?)");
+    let o;
+    try { o = JSON.parse(r); } catch (e) { throw new Error(String(r)); }
+    if (!o.ok) throw new Error(o.msg);
+    return o.data;
+  });
+}
+function extensionPath() {
+  if (!CEP || !CEP.getSystemPath) return null;
+  let p = decodeURI(CEP.getSystemPath("extension"));
+  p = navigator.platform.indexOf("Win") === 0 ? p.replace("file:///", "") : p.replace("file://", "");
+  return p;
+}
+
+// ============================================================ état
+const S = {
+  tab: "props",
+  data: { presets: [], settings: {} },
+  status: { comp: null, sel: 0, text: 0, keys: 0 },
+  connected: null,
+  effects: null,
+  fonts: undefined,
+  q: { props: "", text: "", graph: "", fx: "", presets: "", tools: "" },
+  sel: { props: "transform", text: "style", graph: "b:easy", fx: null, presets: null, tools: "adjust" },
+  tf: { v: {}, dirty: {}, link: true },
+  tx: { v: {}, dirty: {} },
+  an: null,             // réglages de l'animation de texte affichée
+  cv: { bez: [0.333, 0, 0.667, 1] },
+};
+const set = () => S.data.settings;
+const toolDefaults = { adjSingle: false, adjName: "Adjustment", seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
+const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
+
+let saveTimer = null;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => call("saveData", { data: S.data }).catch((e) => toast(e.message, true)), 250);
+}
+
+// ============================================================ UI utilitaires
+let toastTimer = null;
+function toast(msg, err) {
+  const t = $("#toast");
+  t.className = "toast show" + (err ? " err" : "");
+  t.innerHTML = "";
+  t.append(h("span", { class: "ic" }), h("span", null, msg));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = "toast" + (err ? " err" : ""); }, err ? 4200 : 2200);
+}
+function run(promise, okMsg) {
+  return promise.then((r) => { if (okMsg) { const m = typeof okMsg === "function" ? okMsg(r) : okMsg; if (m) toast(m); } pollNow(); return r; })
+    .catch((e) => { toast(e.message, true); throw e; });
+}
+function modal({ title, text, input, okLabel = "OK", danger }) {
+  return new Promise((res) => {
+    const root = $("#modalRoot");
+    const field = input !== undefined ? h("input", { class: "input", value: input, spellcheck: "false" }) : null;
+    const close = (v) => { root.innerHTML = ""; res(v); };
+    const ok = h("button", { class: "btn primary", style: danger ? { background: "var(--red)" } : null, onclick: () => close(field ? field.value : true) }, okLabel);
+    const bg = h("div", { class: "modal-bg", onmousedown: (e) => { if (e.target === bg) close(null); } },
+      h("div", { class: "modal" }, h("h2", null, title), text ? h("p", null, text) : null, field,
+        h("div", { class: "btns" }, h("button", { class: "btn ghost", onclick: () => close(null) }, "Annuler"), ok)));
+    root.append(bg);
+    if (field) { field.focus(); field.select(); field.addEventListener("keydown", (e) => { if (e.key === "Enter") ok.click(); if (e.key === "Escape") close(null); }); }
+  });
+}
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest("[data-tip]"), tip = $("#tip");
+  if (!el) { tip.classList.remove("show"); return; }
+  tip.textContent = el.getAttribute("data-tip");
+  const r = el.getBoundingClientRect();
+  tip.classList.add("show");
+  const w = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.bottom + 8) + "px";
+});
+
+const fmt = (n) => (n === undefined || n === null || n === "") ? "" : String(Math.round(Number(n) * 100) / 100);
+function parseNum(v) { v = String(v).trim().replace(",", "."); if (v === "") return null; const n = parseFloat(v); return isNaN(n) ? null : n; }
+const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
+
+// ---------- composants
+function slider({ label: text, min, max, step = 1, unit = "", get, set: setV, dirty, softMax = true }) {
+  const lab = h("span", { class: "label" + (dirty && dirty() ? " dirty" : "") }, h("span", { class: "mod" }), text);
+  const range = h("input", { type: "range", min, max, step });
+  const box = h("input", { type: "text", spellcheck: "false", placeholder: "—" });
+  function paint() {
+    const v = get();
+    const has = v !== null && v !== undefined && v !== "";
+    range.classList.toggle("unset", !has);
+    const rv = has ? Math.max(min, Math.min(max, v)) : min;
+    range.value = rv;
+    range.style.setProperty("--p", ((rv - min) / (max - min)) * 100 + "%");
+    if (document.activeElement !== box) box.value = has ? fmt(v) : "";
+    lab.classList.toggle("dirty", !!(dirty && dirty()));
+  }
+  range.addEventListener("input", () => { setV(parseFloat(range.value)); paint(); });
+  box.addEventListener("change", () => { const n = parseNum(box.value); if (n !== null) setV(softMax ? n : Math.max(min, Math.min(max, n))); paint(); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") box.blur(); });
+  paint();
+  const el = h("div", { class: "slider" }, h("div", { class: "top" }, lab, h("span", { class: "valbox" }, box, unit ? h("span", { class: "unit" }, unit) : null)), range);
+  el.paint = paint;
+  return el;
+}
+function seg(options, value, onChange) {
+  const wrap = h("div", { class: "seg" });
+  options.forEach(([val, text]) => {
+    wrap.append(h("button", { class: val === value ? "on" : "", onclick: () => {
+      [...wrap.children].forEach((b) => b.classList.remove("on"));
+      wrap.children[options.findIndex((o) => o[0] === val)].classList.add("on");
+      onChange(val);
+    } }, text));
+  });
+  return wrap;
+}
+function sw(value, onChange) {
+  const b = h("button", { class: "switch" + (value ? " on" : "") });
+  b.addEventListener("click", () => { b.classList.toggle("on"); onChange(b.classList.contains("on")); });
+  return b;
+}
+function label(text, isDirty) { return h("span", { class: "label" + (isDirty ? " dirty" : "") }, h("span", { class: "mod" }), text); }
+function card(...kids) { return h("div", { class: "card" }, ...kids); }
+function row(...kids) { return h("div", { class: "row" }, ...kids); }
+function match(text, q) {
+  q = (q || "").trim().toLowerCase(); if (!q) return true;
+  const t = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  return q.normalize("NFD").replace(/[̀-ͯ]/g, "").split(/\s+/).every((w) => t.includes(w));
+}
+function item({ t, s: sub, on, action, compact, endIcon, endClass, endTip, keep, onEnd, onclick, ondblclick }) {
+  const el = h("div", { class: "item" + (on ? " on" : "") + (action ? " action" : "") + (compact || !sub ? " compact" : "") },
+    h("div", { class: "t" }, t), sub ? h("div", { class: "s" }, sub) : null);
+  if (endIcon) {
+    const end = h("span", { class: "end " + (endClass || "") + (keep ? " keep" : ""), html: endIcon, "data-tip": endTip || null });
+    if (onEnd) end.addEventListener("click", (e) => { e.stopPropagation(); onEnd(); });
+    el.append(end);
+  }
+  if (onclick) el.addEventListener("click", (e) => onclick(e, el));
+  if (ondblclick) el.addEventListener("dblclick", ondblclick);
+  return el;
+}
+const group = (t) => h("div", { class: "group" }, t);
+
+// échelle comp → aperçu (pour que la taille du texte soit proportionnelle)
+let pvScale = 0.4;
+function fitPreview() {
+  const pv = current && current.previewEl;
+  if (!pv) return;
+  pvScale = pv.clientWidth / (S.status.w || 1920);
+  pv.querySelectorAll("[data-fs]").forEach((el) => {
+    el.style.fontSize = Math.max(1, parseFloat(el.dataset.fs) * pvScale) + "px";
+    if (el.dataset.sw) el.style.webkitTextStroke = `${Math.max(0.5, parseFloat(el.dataset.sw) * pvScale)}px ${el.dataset.sc}`;
+  });
+}
+window.addEventListener("resize", fitPreview);
+
+// boucles d'animation des aperçus
+let rafs = [];
+function loop(fn) { let id; const tick = (now) => { if (fn(now) !== false) { id = requestAnimationFrame(tick); rafs.push(id); } }; id = requestAnimationFrame(tick); rafs.push(id); }
+function stopLoops() { rafs.forEach(cancelAnimationFrame); rafs = []; }
+
+// ============================================================ courbes (cubic-bezier)
+function bezierFn(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = (t) => ((ax * t + bx) * t + cx) * t, Y = (t) => ((ay * t + by) * t + cy) * t, dX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+  return (x) => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i++) { const e = X(t) - x, d = dX(t); if (Math.abs(e) < 1e-6) break; if (Math.abs(d) < 1e-6) break; t -= e / d; }
+    if (t < 0 || t > 1 || Math.abs(X(t) - x) > 1e-4) { let lo = 0, hi = 1; t = x; for (let i = 0; i < 30; i++) { if (X(t) < x) lo = t; else hi = t; t = (lo + hi) / 2; } }
+    return Y(t);
+  };
+}
+
+// ============================================================ onglets
+const TABS = [
+  { id: "props", title: "Propriétés", icon: ICON.move },
+  { id: "text", title: "Texte", iconHtml: '<span class="aa">Aa</span>' },
+  { id: "graph", title: "Graphes", icon: ICON.curve },
+  { id: "fx", title: "Effets", icon: ICON.sparkle },
+  { id: "presets", title: "Presets", icon: ICON.star },
+  { id: "tools", title: "Outils", icon: ICON.timeline },
+];
+const VIEWS = {};
+
+// ---------------------------------------------------------------- PROPRIÉTÉS
+const QUICK = [
+  ["centerAnchor", "Centrer l'ancrage", "Au centre du contenu, sans bouger"],
+  ["centerComp", "Centrer dans la comp", "Place le calque au milieu"],
+  ["reset", "Réinitialiser", "Transformations par défaut"],
+  ["threeD", "Calque 3D", "Activer / désactiver"],
+  ["motionBlur", "Flou de mouvement", "Activer / désactiver"],
+  ["adjustment", "Calque d'effets", "Activer / désactiver le mode"],
+  ["shy", "Discret (shy)", "Activer / désactiver"],
+];
+VIEWS.props = {
+  head: "Propriétés",
+  count: () => 1 + QUICK.length,
+  search: false,
+  list() {
+    const out = [group("Transformer"),
+      item({ t: "Transformation", s: "Ancrage, position, échelle, rotation…", on: S.sel.props === "transform", onclick: () => { S.sel.props = "transform"; render(); } }),
+      group("Actions rapides")];
+    QUICK.forEach(([id, t, sub]) => out.push(item({ t, s: sub, action: true, endIcon: ICON.play, endTip: "Exécuter", keep: true,
+      onclick: (e, el) => run(call("quick", { action: id }), (r) => {
+        el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+        if (r && r.state !== null && r.state !== undefined) return `${t} : ${r.state ? "activé" : "désactivé"}`;
+        return `${t} ✓`;
+      }).catch(() => {}) })));
+    return out;
+  },
+  main() {
+    const tf = S.tf, v = tf.v, d = tf.dirty;
+    const setK = (k, val) => { v[k] = val; d[k] = true; live(); };
+    const nDirty = Object.keys(d).length;
+    const numField = (k) => {
+      const inp = h("input", { class: "num" + (d[k] ? " dirty" : ""), value: fmt(v[k]), placeholder: "—", spellcheck: "false" });
+      inp.addEventListener("change", () => { const n = parseNum(inp.value); if (n === null) { delete v[k]; delete d[k]; } else setK(k, n); inp.classList.toggle("dirty", !!d[k]); live(); });
+      return inp;
+    };
+    return {
+      title: "Transformation",
+      head: [h("button", { class: "pill", onclick: readTransform }, "Lire le calque"),
+             h("button", { class: "pill", onclick: () => { S.tf.v = {}; S.tf.dirty = {}; render(); } }, "Vider")],
+      previewKey: JSON.stringify([v, S.status.w, S.status.h]),
+      preview: transformPreview,
+      body: [
+        card(
+          row(label("Ancrage", d.ax || d.ay), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("ax"), h("span", { class: "axis" }, "Y"), numField("ay"))),
+          row(label("Position", d.px || d.py), h("div", { class: "xy" }, h("span", { class: "axis" }, "X"), numField("px"), h("span", { class: "axis" }, "Y"), numField("py")))),
+        card(
+          row(h("span", { class: "label" }, "Lier X / Y"), sw(tf.link, (on) => { tf.link = on; render(); })),
+          slider({ label: tf.link ? "Échelle" : "Échelle X", min: 0, max: 400, unit: "%", get: () => v.sx, set: (n) => { setK("sx", n); if (tf.link) setK("sy", n); }, dirty: () => d.sx }),
+          tf.link ? null : slider({ label: "Échelle Y", min: 0, max: 400, unit: "%", get: () => v.sy, set: (n) => setK("sy", n), dirty: () => d.sy }),
+          slider({ label: "Rotation", min: -180, max: 180, unit: "°", get: () => v.r, set: (n) => setK("r", n), dirty: () => d.r }),
+          slider({ label: "Opacité", min: 0, max: 100, unit: "%", get: () => v.o, set: (n) => setK("o", n), dirty: () => d.o, softMax: false })),
+        h("div", { class: "hint" }, "Seules les valeurs modifiées (point bleu) sont appliquées. Si la propriété a des images clés, une clé est posée au temps courant."),
+      ],
+      primary: { label: nDirty ? `Appliquer · ${nDirty}` : "Appliquer", disabled: !nDirty || !S.status.sel,
+        run: () => {
+          const out = {}; Object.keys(d).forEach((k) => { out[k] = v[k]; });
+          run(call("applyTransform", { v: out }), (n) => `Appliqué à ${plural(n, "calque")}`).then(() => { S.tf.dirty = {}; render(); }).catch(() => {});
+        } },
+    };
+  },
+};
+function readTransform() {
+  run(call("readTransform")).then((r) => { S.tf.v = r; S.tf.dirty = {}; render(); toast(`Valeurs lues sur « ${r.name} »`); }).catch(() => {});
+}
+function transformPreview() {
+  const v = S.tf.v, st = S.status, w = st.w || 1920, hh = st.h || 1080;
+  const px = v.px !== undefined ? v.px : w / 2, py = v.py !== undefined ? v.py : hh / 2;
+  const sx = v.sx !== undefined ? v.sx : 100, sy = v.sy !== undefined ? v.sy : 100;
+  const frame = h("div", { class: "frame", style: { aspectRatio: `${w} / ${hh}` } }, h("div", { class: "cross" }));
+  frame.append(h("div", { class: "layer", style: {
+    left: (px / w * 100) + "%", top: (py / hh * 100) + "%",
+    transform: `translate(-50%,-50%) rotate(${v.r || 0}deg) scale(${sx / 100}, ${sy / 100})`,
+    opacity: v.o !== undefined ? v.o / 100 : 1 } }, "Calque"));
+  return [h("span", { class: "chip" }, `${w} × ${hh}`), frame];
+}
+
+// ---------------------------------------------------------------- TEXTE
+const JUST = [["LEFT_JUSTIFY", "Gauche"], ["CENTER_JUSTIFY", "Centre"], ["RIGHT_JUSTIFY", "Droite"], ["FULL_JUSTIFY_LASTLINE_LEFT", "Justifié"]];
+const EASES = {
+  linear: { label: "Linéaire", js: (x) => x, src: "function ease(x){return x;}" },
+  cubicOut: { label: "Douce", js: (x) => 1 - Math.pow(1 - x, 3), src: "function ease(x){return 1-Math.pow(1-x,3);}" },
+  expoOut: { label: "Expo", js: (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), src: "function ease(x){return x>=1?1:1-Math.pow(2,-10*x);}" },
+  backOut: { label: "Rebond", js: (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+    src: "function ease(x){var c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2);}" },
+  elastic: { label: "Élastique", js: (x) => (x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI / 3)) + 1),
+    src: "function ease(x){if(x<=0)return 0;if(x>=1)return 1;return Math.pow(2,-10*x)*Math.sin((x*10-0.75)*(2*Math.PI/3))+1;}" },
+  step: { label: "Instantané", js: (x) => (x > 0 ? 1 : 0), src: "function ease(x){return x>0?1:0;}" },
+};
+// props : o = opacité, sc = échelle %, bl = flou, px/py = décalage, rot = rotation (valeurs de l'état « caché »)
+const ANIMS = [
+  { id: "randomFade", t: "Fondu aléatoire", s: "Lettres au hasard + fondu", based: 2, order: 2, ease: "cubicOut", total: 1.4, each: 0.45, props: { o: 0 } },
+  { id: "pop", t: "Pop", s: "Les lettres surgissent avec rebond", based: 2, order: 0, ease: "backOut", total: 0.8, each: 0.45, props: { o: 0, sc: 0 } },
+  { id: "zoom", t: "Zoom", s: "Arrive de loin, avec flou", based: 2, order: 0, ease: "expoOut", total: 1, each: 0.7, props: { o: 0, sc: 320, bl: 18 } },
+  { id: "reveal", t: "Révélation", s: "Échelle + flou + fondu", based: 3, order: 0, ease: "expoOut", total: 0.9, each: 0.7, props: { o: 0, sc: 60, bl: 12 } },
+  { id: "slideUp", t: "Montée", s: "Monte + fondu, mot par mot", based: 3, order: 0, ease: "expoOut", total: 0.8, each: 0.55, props: { o: 0, py: 60 } },
+  { id: "bounceUp", t: "Rebond", s: "Lettres qui sautent en place", based: 2, order: 0, ease: "backOut", total: 0.9, each: 0.5, props: { o: 0, py: 80 } },
+  { id: "elastic", t: "Élastique", s: "Échelle qui oscille", based: 2, order: 0, ease: "elastic", total: 1.2, each: 0.9, props: { sc: 0 } },
+  { id: "slide", t: "Glissement", s: "Glisse depuis la gauche", based: 2, order: 0, ease: "cubicOut", total: 0.8, each: 0.45, props: { o: 0, px: -70 } },
+  { id: "spin", t: "Rotation", s: "Les lettres pivotent", based: 2, order: 0, ease: "backOut", total: 0.9, each: 0.55, props: { o: 0, rot: -90, sc: 40 } },
+  { id: "blur", t: "Flou", s: "Apparition floue, mot par mot", based: 3, order: 0, ease: "cubicOut", total: 1, each: 0.75, props: { o: 0, bl: 30 } },
+  { id: "center", t: "Depuis le centre", s: "S'ouvre depuis le milieu", based: 2, order: 3, ease: "expoOut", total: 0.9, each: 0.55, props: { o: 0, sc: 0, bl: 8 } },
+  { id: "typewriter", t: "Machine à écrire", s: "Lettre par lettre, sec", based: 1, order: 0, ease: "step", total: 1.2, each: 0.05, props: { o: 0 } },
+];
+const animDef = (id) => ANIMS.find((a) => a.id === id) || ANIMS[0];
+function animDefaults(id) { const d = animDef(id); return { id: d.id, dir: 1, total: d.total, each: d.each, intensity: 100, order: d.order, based: d.based, ease: d.ease }; }
+function buildSpec(an, name) {
+  const d = animDef(an.id), I = (an.intensity === undefined ? 100 : an.intensity) / 100, P = {};
+  const p = d.props;
+  if (p.o !== undefined) P.o = p.o;
+  if (p.sc !== undefined) P.sc = Math.round((100 + (p.sc - 100) * I) * 100) / 100;
+  if (p.bl !== undefined) P.bl = Math.round(p.bl * I * 100) / 100;
+  if (p.px !== undefined) P.px = Math.round(p.px * I * 100) / 100;
+  if (p.py !== undefined) P.py = Math.round(p.py * I * 100) / 100;
+  if (p.rot !== undefined) P.rot = Math.round(p.rot * I * 100) / 100;
+  const ease = an.ease || d.ease, total = Math.max(0.05, an.total), each = Math.max(0.01, Math.min(an.each, total));
+  const spec = { name: name || d.t, based: an.based, order: an.order, ease, dir: an.dir, total, each, seed: 7, props: P };
+  spec.expr = [
+    `// LithFX — ${spec.name} (${an.dir === 1 ? "entrée" : "sortie"})`,
+    `var D=${total}, d=${each}, dir=${an.dir}, order=${an.order}, seed=${spec.seed};`,
+    EASES[ease].src,
+    "var n=textTotal, i=textIndex-1, k=i;",
+    "if(order==1){k=n-1-i;}else if(order==2){seedRandom(seed+i,true);k=random()*(n-1);}else if(order==3){k=Math.abs(i-(n-1)/2)*2;}",
+    "var delay=n>1?(D-d)/(n-1):0;",
+    "var t0=(dir==1)?inPoint:outPoint-D;",
+    "var p=clamp((time-t0-k*delay)/d,0,1);",
+    "var a=(dir==1)?(1-ease(p))*100:(1-ease(1-p))*100;",
+    "[a,a,a]",
+  ].join("\n");
+  return spec;
+}
+function pseudo(x) { const v = Math.sin(x * 12.9898) * 43758.5453; return v - Math.floor(v); }
+function animAmount(spec, i, n, t) {
+  let k = i;
+  if (spec.order === 1) k = n - 1 - i;
+  else if (spec.order === 2) k = pseudo(spec.seed + i) * (n - 1);
+  else if (spec.order === 3) k = Math.abs(i - (n - 1) / 2) * 2;
+  const delay = n > 1 ? (spec.total - spec.each) / (n - 1) : 0;
+  const p = Math.max(0, Math.min(1, (t - k * delay) / spec.each));
+  const e = EASES[spec.ease].js;
+  return spec.dir === 1 ? (1 - e(p)) * 100 : (1 - e(1 - p)) * 100;
+}
+function styleUnit(el, P, a) {
+  const f = a / 100, k = pvScale;
+  const op = P.o !== undefined ? Math.max(0, Math.min(1, (100 + (P.o - 100) * f) / 100)) : 1;
+  const sc = P.sc !== undefined ? 1 + ((P.sc - 100) / 100) * f : 1;
+  el.style.opacity = op;
+  el.style.transform = `translate(${(P.px || 0) * f * k}px, ${(P.py || 0) * f * k}px) rotate(${(P.rot || 0) * f}deg) scale(${Math.max(0, sc)})`;
+  el.style.filter = P.bl ? `blur(${Math.max(0, P.bl * f * k)}px)` : "";
+}
+function splitUnits(text, based) {
+  if (based === 3) return text.split(/(\s+)/).filter((x) => x !== "").map((x) => ({ txt: x, unit: !/^\s+$/.test(x) }));
+  if (based === 4) return text.split(/(\n)/).map((x) => ({ txt: x, unit: x !== "\n" }));
+  return [...text].map((ch) => ({ txt: ch, unit: based === 1 || !/\s/.test(ch) }));
+}
+let replayToken = 0;
+function animPreview(spec, text) {
+  const v = S.tx.v;
+  const wrap = h("div", { class: "big anim", "data-fs": v.size || 110, style: textCss(v) });
+  const units = splitUnits(text, spec.based);
+  const els = [];
+  units.forEach((u) => {
+    if (u.txt === "\n") { wrap.append(h("br")); return; }
+    const sp = h("span", { class: "u" }, u.txt);
+    wrap.append(sp);
+    if (u.unit) els.push(sp);
+  });
+  const n = els.length, start = performance.now(), token = ++replayToken;
+  const lead = 0.35, tail = 0.9;
+  loop((now) => {
+    if (token !== replayToken) return false;
+    const t = (now - start) / 1000 - lead;
+    els.forEach((el, i) => styleUnit(el, spec.props, animAmount(spec, i, n, t)));
+    return t <= spec.total + tail;
+  });
+  return wrap;
+}
+function textCss(v) {
+  const sty = (v.fstyle || "").toLowerCase();
+  const weight = /thin|hairline/.test(sty) ? 100 : /extra ?light|ultra ?light/.test(sty) ? 200 : /light/.test(sty) ? 300
+    : /semi ?bold|demi/.test(sty) ? 600 : /extra ?bold|ultra ?bold|heavy/.test(sty) ? 800 : /black/.test(sty) ? 900
+    : /bold/.test(sty) ? 700 : /medium/.test(sty) ? 500 : (v.family ? 400 : 700);
+  const align = { LEFT_JUSTIFY: "left", RIGHT_JUSTIFY: "right", CENTER_JUSTIFY: "center", FULL_JUSTIFY_LASTLINE_LEFT: "justify" }[v.just] || "center";
+  const lead = v.leading && v.leading !== "auto" && v.size ? (v.leading / v.size) : 1.15;
+  return { fontFamily: v.family ? `"${v.family}", sans-serif` : "inherit", fontWeight: weight,
+    fontStyle: /italic|oblique/i.test(v.fstyle || "") ? "italic" : "normal",
+    color: v.fillOn === false ? "transparent" : (v.fill || "#FFFFFF"),
+    letterSpacing: ((v.tracking || 0) / 1000) + "em", textAlign: align, lineHeight: lead, whiteSpace: "pre-wrap", width: "100%" };
+}
+function styleSummary(st) {
+  const p = [];
+  if (st.family || st.font) p.push(st.family ? st.family + (st.fstyle ? " " + st.fstyle : "") : st.font);
+  if (st.size) p.push(fmt(st.size) + " px");
+  if (st.fill) p.push(st.fill);
+  return p.join(" · ") || "Style de texte";
+}
+function animSummary(a) {
+  const d = animDef(a.id);
+  return `${d.t} · ${a.dir === 1 ? "entrée" : "sortie"} · ${fmt(a.total)} s`;
+}
+const presetsOf = (type) => S.data.presets.map((p, i) => [p, i]).filter(([p]) => p.type === type);
+const previewText = () => S.tx.v.content || S.status.txt || "LithFX";
+
+VIEWS.text = {
+  head: "Texte",
+  count: () => ANIMS.length + presetsOf("text").length + presetsOf("textanim").length,
+  search: true,
+  list() {
+    const q = S.q.text, sel = S.sel.text, out = [];
+    if (match("style de texte police taille couleur", q)) {
+      out.push(group("Éditeur"));
+      out.push(item({ t: "Style de texte", s: "Police, taille, couleurs, contour", on: sel === "style", onclick: () => { S.sel.text = "style"; render(); } }));
+    }
+    const anims = ANIMS.filter((a) => match(a.t + " " + a.s, q));
+    if (anims.length) {
+      out.push(group("Animer : entrée / sortie"));
+      anims.forEach((a) => out.push(item({ t: a.t, s: a.s, on: sel === "a:" + a.id,
+        onclick: () => { S.sel.text = "a:" + a.id; S.an = animDefaults(a.id); render(); },
+        ondblclick: () => { S.sel.text = "a:" + a.id; S.an = animDefaults(a.id); render(); applyAnim(); } })));
+    }
+    const myAnims = presetsOf("textanim").filter(([p]) => match(p.name + " " + animSummary(p.anim || {}), q));
+    if (myAnims.length) {
+      out.push(group("Mes animations"));
+      myAnims.forEach(([p, i]) => out.push(item({ t: p.name, s: animSummary(p.anim), on: sel === "ma:" + i,
+        endIcon: ICON.starFill, endClass: "star fav keep", endTip: "Retirer", onEnd: () => removePreset(i),
+        onclick: () => { S.sel.text = "ma:" + i; S.an = Object.assign(animDefaults(p.anim.id), p.anim); render(); },
+        ondblclick: () => { S.sel.text = "ma:" + i; S.an = Object.assign(animDefaults(p.anim.id), p.anim); render(); applyAnim(); } })));
+    }
+    const myStyles = presetsOf("text").filter(([p]) => match(p.name + " " + styleSummary(p.style || {}), q));
+    out.push(group("Mes styles"));
+    if (!myStyles.length) out.push(h("div", { class: "empty" }, q ? "Aucun style trouvé." : "Règle un style puis « ★ Enregistrer » pour le retrouver ici."));
+    myStyles.forEach(([p, i]) => out.push(item({ t: p.name, s: styleSummary(p.style || {}), on: sel === "ms:" + i,
+      endIcon: ICON.starFill, endClass: "star fav keep", endTip: "Retirer", onEnd: () => removePreset(i),
+      onclick: () => loadTextPreset(i), ondblclick: () => { loadTextPreset(i); applyText(); } })));
+    return out;
+  },
+  main() {
+    const sel = S.sel.text;
+    if (sel.startsWith("a:") || sel.startsWith("ma:")) return animView();
+    return styleView();
+  },
+};
+function contentCard() {
+  const v = S.tx.v, d = S.tx.dirty;
+  const ta = h("textarea", { placeholder: "Remplacer le texte des calques… (vide = inchangé)", spellcheck: "false", rows: 2 });
+  ta.value = v.content || "";
+  ta.addEventListener("input", () => { v.content = ta.value; if (ta.value) d.content = true; else delete d.content; live(); });
+  return card(row(label("Contenu", d.content), h("span", { class: "hint" }, "vide = texte inchangé")), ta);
+}
+function styleView() {
+  const tx = S.tx, v = tx.v, d = tx.dirty;
+  const setK = (k, val) => { v[k] = val; d[k] = true; live(); };
+  const nDirty = Object.keys(d).length;
+  const preset = S.sel.text.startsWith("ms:") ? S.data.presets[+S.sel.text.slice(3)] : null;
+
+  // police
+  const fontInput = h("input", { class: "input", value: v.family ? `${v.family}${v.fstyle ? " — " + v.fstyle : ""}` : (v.font || ""), placeholder: "Choisir une police…", spellcheck: "false" });
+  const pop = h("div", { class: "pop", style: { display: "none" } });
+  const fontLab = label("Police", d.font);
+  const pickFont = (f) => { v.font = f.ps; v.family = f.f; v.fstyle = f.s; d.font = true; fontInput.value = `${f.f} — ${f.s}`; pop.style.display = "none"; fontInput.blur(); fontLab.classList.add("dirty"); live(); };
+  const fillPop = () => {
+    pop.innerHTML = "";
+    if (S.fonts === null) { pop.append(h("div", { class: "empty" }, "Liste indisponible (AE 2024+). Tape le nom PostScript puis Entrée.")); return; }
+    if (!S.fonts) { pop.append(h("div", { class: "empty" }, "Chargement des polices…")); return; }
+    let n = 0;
+    for (const f of S.fonts) {
+      if (!match(`${f.f} ${f.s} ${f.ps}`, fontInput.value)) continue;
+      pop.append(h("div", { class: "opt", onmousedown: (e) => { e.preventDefault(); pickFont(f); } }, h("span", { style: { fontFamily: `"${f.f}"` } }, f.f), h("small", null, f.s)));
+      if (++n >= 150) break;
+    }
+    if (!n) pop.append(h("div", { class: "empty" }, "Aucune police trouvée."));
+  };
+  fontInput.addEventListener("focus", () => {
+    fontInput.select(); pop.style.display = "block";
+    if (S.fonts === undefined) { S.fonts = false; call("fonts").then((f) => { S.fonts = f; fillPop(); }).catch(() => { S.fonts = null; fillPop(); }); }
+    fillPop();
+  });
+  fontInput.addEventListener("input", fillPop);
+  fontInput.addEventListener("blur", () => setTimeout(() => { pop.style.display = "none"; }, 120));
+  fontInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && fontInput.value.trim()) {
+      const first = S.fonts && S.fonts.find((f) => match(`${f.f} ${f.s} ${f.ps}`, fontInput.value));
+      if (first) { pickFont(first); return; }
+      v.font = fontInput.value.trim(); v.family = undefined; v.fstyle = undefined; d.font = true; pop.style.display = "none"; fontInput.blur(); fontLab.classList.add("dirty"); live();
+    }
+    if (e.key === "Escape") fontInput.blur();
+  });
+
+  const colorRow = (name, onKey, colKey, def) => {
+    const lab = label(name, d[onKey] || d[colKey]);
+    const hex = h("input", { class: "num hex", value: v[colKey] || def, spellcheck: "false" });
+    const sw2 = h("span", { class: "swatch", style: { background: v[colKey] || def } });
+    const picker = h("input", { type: "color", value: (v[colKey] || def).toLowerCase() });
+    sw2.append(picker);
+    const tog = sw(v[onKey] === true, (on) => { v[onKey] = on; d[onKey] = true; if (on) { v[colKey] = v[colKey] || def; d[colKey] = true; } lab.classList.add("dirty"); live(); });
+    const setColor = (c) => {
+      if (!/^#?[0-9a-f]{6}$/i.test(c)) return;
+      c = ("#" + c.replace("#", "")).toUpperCase();
+      v[colKey] = c; d[colKey] = true; v[onKey] = true; d[onKey] = true;
+      hex.value = c; sw2.style.background = c; tog.classList.add("on"); lab.classList.add("dirty"); live();
+    };
+    picker.addEventListener("input", () => setColor(picker.value));
+    hex.addEventListener("change", () => setColor(hex.value.trim()));
+    return row(lab, h("div", { class: "xy" }, hex, sw2, tog));
+  };
+  const leadAuto = v.leading === "auto";
+  return {
+    title: preset ? preset.name : "Style de texte",
+    head: [h("button", { class: "pill", onclick: readText }, "Lire le calque"),
+           h("button", { class: "pill", onclick: () => { S.tx.v = {}; S.tx.dirty = {}; S.sel.text = "style"; render(); } }, "Vider")],
+    top: contentCard(),
+    previewKey: JSON.stringify([v, S.status.w, S.status.txt]),
+    preview: () => {
+      const el = h("div", { class: "big", "data-fs": v.size || 110, style: textCss(v) }, previewText());
+      if (v.strokeOn && v.strokeWidth > 0) { el.dataset.sw = v.strokeWidth / 2; el.dataset.sc = v.stroke || "#000"; }
+      return [h("span", { class: "chip" }, "Aperçu · à l'échelle de la comp"), el];
+    },
+    body: [
+      card(row(fontLab, h("div", { class: "fontpick" }, fontInput, pop)),
+        slider({ label: "Taille", min: 1, max: 500, unit: "px", get: () => v.size, set: (n) => setK("size", n), dirty: () => d.size }),
+        row(label("Interligne auto", d.leading), sw(leadAuto, (on) => { if (on) setK("leading", "auto"); else setK("leading", v.size ? Math.round(v.size * 1.2) : 72); render(); })),
+        leadAuto ? null : slider({ label: "Interligne", min: 0, max: 600, unit: "px", get: () => (v.leading === "auto" ? null : v.leading), set: (n) => setK("leading", n), dirty: () => d.leading }),
+        slider({ label: "Approche", min: -200, max: 1000, step: 5, get: () => v.tracking, set: (n) => setK("tracking", n), dirty: () => d.tracking })),
+      card(row(label("Alignement", d.just), seg(JUST, v.just, (j) => { setK("just", j); render(); }))),
+      card(colorRow("Remplissage", "fillOn", "fill", "#FFFFFF"),
+        colorRow("Contour", "strokeOn", "stroke", "#000000"),
+        slider({ label: "Épaisseur du contour", min: 0, max: 40, step: 0.5, unit: "px", get: () => v.strokeWidth, set: (n) => setK("strokeWidth", n), dirty: () => d.strokeWidth })),
+    ],
+    secondary: [
+      h("button", { class: "btn ghost", onclick: newTextLayer, "data-tip": "Crée un calque texte avec ce style" }, "Nouveau"),
+      h("button", { class: "btn ghost", onclick: saveTextPreset, "data-tip": "Enregistrer dans « Mes styles »" }, "★ Enregistrer"),
+    ],
+    primary: { label: nDirty ? `Appliquer · ${nDirty}` : "Appliquer", disabled: !nDirty || !S.status.text, run: applyText },
+  };
+}
+function animView() {
+  if (!S.an) S.an = animDefaults(S.sel.text.startsWith("a:") ? S.sel.text.slice(2) : "pop");
+  const an = S.an, d = animDef(an.id);
+  const mine = S.sel.text.startsWith("ma:") ? S.data.presets[+S.sel.text.slice(3)] : null;
+  const setA = (k, val) => { an[k] = val; live(); };
+  const spec = buildSpec(an, mine ? mine.name : d.t);
+  return {
+    title: mine ? mine.name : d.t,
+    head: [h("button", { class: "pill", onclick: () => { replayToken++; current.previewKey = null; live(); } }, "Rejouer ", h("span", { html: ICON.replay })),
+           h("button", { class: "pill", onclick: removeAnims, "data-tip": "Supprime les animateurs LithFX des calques sélectionnés" }, "Retirer")],
+    previewKey: JSON.stringify([an, S.tx.v, S.status.w, S.status.txt]),
+    preview: () => [h("span", { class: "chip" }, d.s), animPreview(spec, previewText())],
+    body: [
+      card(
+        row(h("span", { class: "label" }, "Direction"), seg([[1, "Entrée"], [-1, "Sortie"]], an.dir, (v) => setA("dir", v))),
+        slider({ label: "Durée totale", min: 0.1, max: 5, step: 0.05, unit: "s", get: () => an.total, set: (n) => setA("total", n) }),
+        slider({ label: an.based === 3 ? "Durée par mot" : an.based === 4 ? "Durée par ligne" : "Durée par lettre", min: 0.02, max: 3, step: 0.01, unit: "s", get: () => an.each, set: (n) => setA("each", n) }),
+        slider({ label: "Intensité", min: 0, max: 200, unit: "%", get: () => an.intensity, set: (n) => setA("intensity", n) })),
+      card(
+        row(h("span", { class: "label" }, "Ordre"), seg([[0, "→"], [1, "←"], [2, "Aléatoire"], [3, "Centre"]], an.order, (v) => setA("order", v))),
+        row(h("span", { class: "label" }, "Par"), seg([[1, "Lettre"], [2, "Lettre (sans espaces)"], [3, "Mot"], [4, "Ligne"]], an.based, (v) => { an.based = v; render(); })),
+        row(h("span", { class: "label" }, "Courbe"), seg(Object.keys(EASES).map((k) => [k, EASES[k].label]), an.ease || d.ease, (v) => setA("ease", v)))),
+      h("div", { class: "hint" }, an.dir === 1
+        ? "L'animation démarre au point d'entrée du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."
+        : "L'animation se termine au point de sortie du calque. Elle s'ajoute comme un animateur de texte « LithFX » : tu peux la modifier ensuite dans la timeline."),
+    ],
+    secondary: [h("button", { class: "btn ghost", onclick: saveAnimPreset, "data-tip": "Enregistrer dans « Mes animations »" }, "★ Enregistrer")],
+    primary: { label: "Appliquer", disabled: !S.status.text, run: applyAnim },
+  };
+}
+function textPayload(onlyDirty) {
+  const v = S.tx.v, d = S.tx.dirty, st = {};
+  ["font", "size", "leading", "tracking", "just", "fillOn", "fill", "strokeOn", "stroke", "strokeWidth"].forEach((k) => {
+    if ((!onlyDirty || d[k]) && v[k] !== undefined && v[k] !== null) st[k] = v[k];
+  });
+  if (st.font && v.family) { st.family = v.family; st.fstyle = v.fstyle; }
+  if (onlyDirty) { if (d.fill && v.fillOn !== false) st.fillOn = true; if (d.stroke && v.strokeOn !== false) st.strokeOn = true; }
+  return st;
+}
+function applyText() {
+  const args = { style: textPayload(true) };
+  if (S.tx.dirty.content && S.tx.v.content) args.content = S.tx.v.content;
+  run(call("applyText", args), (n) => `Style appliqué à ${plural(n, "calque")} texte`).then(() => { S.tx.dirty = {}; render(); }).catch(() => {});
+}
+function newTextLayer() { run(call("newText", { style: textPayload(false), content: S.tx.v.content || "" }), "Calque texte créé").catch(() => {}); }
+function readText() {
+  run(call("readText")).then((st) => { S.tx.v = st; S.tx.dirty = {}; if (!S.sel.text.startsWith("a")) S.sel.text = "style"; render(); toast("Style lu sur le calque"); }).catch(() => {});
+}
+function loadTextPreset(i) {
+  const p = S.data.presets[i], st = Object.assign({}, p.style || {});
+  S.tx.v = Object.assign(st, { content: S.tx.v.content }); S.tx.dirty = {};
+  Object.keys(p.style || {}).forEach((k) => { if (k !== "family" && k !== "fstyle") S.tx.dirty[k] = true; });
+  S.sel.text = "ms:" + i; render();
+}
+async function saveTextPreset() {
+  const st = textPayload(false);
+  if (!Object.keys(st).length) { toast("Règle au moins un paramètre (ou « Lire le calque »)", true); return; }
+  const name = await modal({ title: "Enregistrer le style", text: "Il apparaîtra dans « Mes styles » et dans Presets.", input: styleSummary(st).split(" · ").slice(0, 2).join(" "), okLabel: "Enregistrer" });
+  if (!name || !name.trim()) return;
+  S.data.presets.push({ type: "text", name: name.trim(), style: st });
+  S.sel.text = "ms:" + (S.data.presets.length - 1);
+  persist(); render(); toast("Style enregistré");
+}
+function applyAnim(an, name) {
+  an = an || S.an;
+  const mine = S.sel.text.startsWith("ma:") ? S.data.presets[+S.sel.text.slice(3)] : null;
+  const spec = buildSpec(an, name || (mine ? mine.name : animDef(an.id).t));
+  return run(call("applyTextAnim", { spec }), (r) => `${spec.name} → ${plural(r.count, "calque")} texte` + (r.warn && r.warn.length ? " (certaines propriétés ignorées)" : "")).catch(() => {});
+}
+function removeAnims() { run(call("removeTextAnims"), (n) => n ? `${plural(n, "animation")} retirée${n > 1 ? "s" : ""}` : "Aucune animation LithFX sur la sélection").catch(() => {}); }
+async function saveAnimPreset() {
+  const d = animDef(S.an.id);
+  const name = await modal({ title: "Enregistrer l'animation", text: "Elle apparaîtra dans « Mes animations » et dans Presets.", input: `${d.t} ${S.an.dir === 1 ? "in" : "out"} ${fmt(S.an.total)}s`, okLabel: "Enregistrer" });
+  if (!name || !name.trim()) return;
+  S.data.presets.push({ type: "textanim", name: name.trim(), anim: Object.assign({}, S.an) });
+  S.sel.text = "ma:" + (S.data.presets.length - 1);
+  persist(); render(); toast("Animation enregistrée");
+}
+async function removePreset(i) {
+  const p = S.data.presets[i];
+  if (!(await modal({ title: "Retirer ce preset ?", text: `« ${p.name} » sera supprimé de tes presets.`, okLabel: "Retirer", danger: true }))) return;
+  S.data.presets.splice(i, 1);
+  ["text"].forEach((t) => { if (/^m[as]:/.test(S.sel[t])) S.sel[t] = "style"; });
+  if (S.sel.graph.startsWith("m:")) S.sel.graph = "b:easy";
+  S.sel.presets = null;
+  persist(); render();
+}
+
+// ---------------------------------------------------------------- GRAPHES
+const CURVES = [
+  ["linear", "Linéaire", "Vitesse constante", [0, 0, 1, 1]],
+  ["easy", "Easy Ease", "Comme F9 dans After Effects", [0.333, 0, 0.667, 1]],
+  ["easeOut", "Ease Out", "Démarre vite, arrive en douceur", [0.215, 0.61, 0.355, 1]],
+  ["easeIn", "Ease In", "Démarre doucement, accélère", [0.55, 0.055, 0.675, 0.19]],
+  ["easeInOut", "Ease In-Out", "Doux aux deux extrémités", [0.645, 0.045, 0.355, 1]],
+  ["expoOut", "Expo Out", "Très rapide puis très doux", [0.16, 1, 0.3, 1]],
+  ["expoInOut", "Expo In-Out", "Accélération franche", [0.87, 0, 0.13, 1]],
+  ["quintOut", "Quint Out", "Arrivée toute en douceur", [0.22, 1, 0.36, 1]],
+  ["backOut", "Back Out", "Dépasse puis revient", [0.34, 1.56, 0.64, 1]],
+  ["backIn", "Back In", "Recule avant de partir", [0.36, 0, 0.66, -0.56]],
+  ["backInOut", "Back In-Out", "Recule et dépasse", [0.68, -0.6, 0.32, 1.6]],
+  ["snap", "Snap", "Coupure nette au milieu", [0.9, 0, 0.1, 1]],
+];
+const bezStr = (b) => b.map((x) => fmt(x)).join(", ");
+const sameBez = (a, b) => a && b && a.every((x, i) => Math.abs(x - b[i]) < 0.0005);
+function curveSelected() {
+  const sl = S.sel.graph;
+  if (sl.startsWith("b:")) { const c = CURVES.find((x) => x[0] === sl.slice(2)); return c ? { name: c[1], bez: c[3] } : null; }
+  if (sl.startsWith("m:")) { const p = S.data.presets[+sl.slice(2)]; return p ? { name: p.name, bez: p.bez, mine: true } : null; }
+  return null;
+}
+function miniCurve(b) {
+  const el = s("svg", { viewBox: "-2 -6 28 32", width: "26", height: "26" });
+  el.append(s("path", { d: `M0 24 C${b[0] * 24} ${24 - b[1] * 24} ${b[2] * 24} ${24 - b[3] * 24} 24 0`, fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round" }));
+  return el.outerHTML;
+}
+VIEWS.graph = {
+  head: "Graphes",
+  count: () => CURVES.length + presetsOf("curve").length,
+  search: true,
+  list() {
+    const q = S.q.graph, out = [];
+    const mine = presetsOf("curve").filter(([p]) => match(p.name, q));
+    if (mine.length) {
+      out.push(group("Mes courbes"));
+      mine.forEach(([p, i]) => out.push(item({ t: p.name, s: bezStr(p.bez), on: S.sel.graph === "m:" + i,
+        endIcon: ICON.starFill, endClass: "star fav keep", endTip: "Retirer", onEnd: () => removePreset(i),
+        onclick: () => { S.sel.graph = "m:" + i; S.cv.bez = p.bez.slice(); render(); }, ondblclick: () => applyCurve(p.bez) })));
+    }
+    const built = CURVES.filter((c) => match(c[1] + " " + c[2], q));
+    if (built.length) {
+      out.push(group("Courbes"));
+      built.forEach(([id, t, sub, b]) => out.push(item({ t, s: sub, on: S.sel.graph === "b:" + id, endIcon: miniCurve(b), endClass: "curveicon keep",
+        onclick: () => { S.sel.graph = "b:" + id; S.cv.bez = b.slice(); render(); }, ondblclick: () => applyCurve(b) })));
+    }
+    if (!out.length) out.push(h("div", { class: "empty" }, "Aucune courbe trouvée."));
+    return out;
+  },
+  main() {
+    const cur = curveSelected(), b = S.cv.bez, edited = !cur || !sameBez(cur.bez, b);
+    const fields = ["X1", "Y1", "X2", "Y2"].map((lab, i) => {
+      const inp = h("input", { class: "num", value: fmt(b[i]), spellcheck: "false", style: { width: "70px" } });
+      inp.addEventListener("change", () => { let n = parseNum(inp.value); if (n === null) n = b[i]; if (i % 2 === 0) n = Math.max(0, Math.min(1, n)); b[i] = n; inp.value = fmt(n); curveEditorUpdate && curveEditorUpdate(); syncCurveText(); });
+      return [h("span", { class: "axis" }, lab), inp];
+    });
+    curveFields = fields.map((f) => f[1]);
+    const cssLine = h("code", { class: "bez" }, `cubic-bezier(${bezStr(b)})`);
+    curveCss = cssLine;
+    return {
+      title: cur ? cur.name + (edited ? " (modifiée)" : "") : "Courbe",
+      head: [h("button", { class: "pill", onclick: readCurve, "data-tip": "Récupère la courbe entre 2 clés sélectionnées" }, "Lire les clés"),
+             h("button", { class: "pill", onclick: () => { curveT0 = performance.now(); } }, "Rejouer ", h("span", { html: ICON.replay }))],
+      previewKey: "curve",
+      keepPreview: true,
+      preview: curvePreview,
+      body: [card(row(label("Valeurs"), h("div", { class: "xy wrap" }, fields)), row(h("span", { class: "label" }, "CSS"), cssLine)),
+        h("div", { class: "hint" }, "Fais glisser les deux poignées. Sélectionne au moins 2 images clés dans la timeline, puis « Appliquer » : la courbe s'applique entre chaque paire de clés sélectionnées (comme la vitesse dans l'éditeur de graphes).")],
+      secondary: [h("button", { class: "btn ghost", onclick: saveCurve, "data-tip": "Enregistrer dans « Mes courbes »" }, "★ Enregistrer")],
+      primary: { label: S.status.keys ? `Appliquer · ${plural(S.status.keys, "clé")}` : "Appliquer aux clés", disabled: S.status.keys < 1, run: () => applyCurve(S.cv.bez) },
+    };
+  },
+};
+let curveEditorUpdate = null, curveFields = [], curveCss = null, curveT0 = 0;
+function syncCurveText() {
+  const b = S.cv.bez;
+  curveFields.forEach((inp, i) => { if (document.activeElement !== inp) inp.value = fmt(b[i]); });
+  if (curveCss) curveCss.textContent = `cubic-bezier(${bezStr(b)})`;
+  const cur = curveSelected();
+  $("#mainTitle").textContent = cur ? cur.name + (!sameBez(cur.bez, b) ? " (modifiée)" : "") : "Courbe";
+}
+function curvePreview() {
+  const W = 300, H = 300, P = 28, YMIN = -0.45, YMAX = 1.45;
+  const X = (x) => P + x * (W - 2 * P), Y = (y) => P + ((YMAX - y) / (YMAX - YMIN)) * (H - 2 * P);
+  const ed = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "curve" });
+  ed.append(s("rect", { x: X(0), y: Y(1), width: X(1) - X(0), height: Y(0) - Y(1), class: "box", rx: 6 }));
+  for (let i = 1; i < 4; i++) {
+    ed.append(s("line", { x1: X(i / 4), x2: X(i / 4), y1: Y(1), y2: Y(0), class: "grid" }));
+    ed.append(s("line", { x1: X(0), x2: X(1), y1: Y(i / 4), y2: Y(i / 4), class: "grid" }));
+  }
+  ed.append(s("line", { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), class: "lin" }));
+  const l1 = s("line", { class: "hl" }), l2 = s("line", { class: "hl" }), path = s("path", { class: "c" });
+  const dot = s("circle", { r: 5, class: "dot" });
+  const h1 = s("circle", { r: 9, class: "hd" }), h2 = s("circle", { r: 9, class: "hd" });
+  ed.append(l1, l2, path, dot, s("circle", { cx: X(0), cy: Y(0), r: 4, class: "end" }), s("circle", { cx: X(1), cy: Y(1), r: 4, class: "end" }), h1, h2);
+  const draw = () => {
+    const b = S.cv.bez;
+    path.setAttribute("d", `M${X(0)} ${Y(0)} C${X(b[0])} ${Y(b[1])} ${X(b[2])} ${Y(b[3])} ${X(1)} ${Y(1)}`);
+    l1.setAttribute("x1", X(0)); l1.setAttribute("y1", Y(0)); l1.setAttribute("x2", X(b[0])); l1.setAttribute("y2", Y(b[1]));
+    l2.setAttribute("x1", X(1)); l2.setAttribute("y1", Y(1)); l2.setAttribute("x2", X(b[2])); l2.setAttribute("y2", Y(b[3]));
+    h1.setAttribute("cx", X(b[0])); h1.setAttribute("cy", Y(b[1]));
+    h2.setAttribute("cx", X(b[2])); h2.setAttribute("cy", Y(b[3]));
+    easeF = bezierFn(...b);
+  };
+  let easeF = bezierFn(...S.cv.bez);
+  curveEditorUpdate = draw;
+  [[h1, 0], [h2, 2]].forEach(([el, i]) => {
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add("drag");
+      const move = (ev) => {
+        const r = ed.getBoundingClientRect();
+        const sx = ((ev.clientX - r.left) / r.width) * W, sy = ((ev.clientY - r.top) / r.height) * H;
+        const x = Math.max(0, Math.min(1, (sx - P) / (W - 2 * P)));
+        const y = Math.max(-1, Math.min(2, YMAX - ((sy - P) / (H - 2 * P)) * (YMAX - YMIN)));
+        S.cv.bez[i] = Math.round(x * 1000) / 1000; S.cv.bez[i + 1] = Math.round(y * 1000) / 1000;
+        draw(); syncCurveText();
+      };
+      const up = () => { el.classList.remove("drag"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+      el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+    });
+  });
+  draw();
+
+  // démonstration : une bille animée avec la courbe, une autre en linéaire
+  const ball = h("div", { class: "ball" }), ghost = h("div", { class: "ball ghost" });
+  const sq = h("div", { class: "sq" });
+  const demo = h("div", { class: "ballbox" },
+    h("div", { class: "demo-l" }, "Avec la courbe"), h("div", { class: "track" }, ball),
+    h("div", { class: "demo-l" }, "Linéaire"), h("div", { class: "track" }, ghost),
+    h("div", { class: "demo-l" }, "Échelle"), h("div", { class: "sqbox" }, sq));
+  curveT0 = performance.now();
+  const DUR = 1.1, HOLD = 0.6;
+  loop((now) => {
+    const t = ((now - curveT0) / 1000) % (DUR + HOLD), x = Math.min(1, t / DUR), y = easeF(x);
+    const tw = ball.parentNode ? ball.parentNode.clientWidth - 30 : 200;
+    ball.style.transform = `translateX(${y * tw}px)`;
+    ghost.style.transform = `translateX(${x * tw}px)`;
+    sq.style.transform = `scale(${0.25 + 0.75 * y})`;
+    dot.setAttribute("cx", X(x)); dot.setAttribute("cy", Y(y));
+  });
+  return [h("div", { class: "curve-wrap" }, ed, demo)];
+}
+function applyCurve(b) { run(call("applyCurve", { bez: b }), (n) => `Courbe appliquée à ${plural(n, "segment")}`).catch(() => {}); }
+function readCurve() {
+  run(call("readCurve")).then((r) => {
+    S.cv.bez = r.bez.slice();
+    const found = CURVES.find((c) => sameBez(c[3], r.bez));
+    S.sel.graph = found ? "b:" + found[0] : "custom";
+    render(); toast(`Courbe lue sur « ${r.prop} »`);
+  }).catch(() => {});
+}
+async function saveCurve() {
+  const name = await modal({ title: "Enregistrer la courbe", text: "Elle apparaîtra dans « Mes courbes » et dans Presets.", input: "Ma courbe", okLabel: "Enregistrer" });
+  if (!name || !name.trim()) return;
+  S.data.presets.push({ type: "curve", name: name.trim(), bez: S.cv.bez.slice() });
+  S.sel.graph = "m:" + (S.data.presets.length - 1);
+  persist(); render(); toast("Courbe enregistrée");
+}
+
+// ---------------------------------------------------------------- EFFETS
+function isFavEffect(m) { return S.data.presets.findIndex((p) => p.type === "effect" && p.match === m); }
+function toggleFavEffect(e) {
+  const i = isFavEffect(e.m);
+  if (i >= 0) { S.data.presets.splice(i, 1); toast(`« ${e.n} » retiré des favoris`); }
+  else { S.data.presets.push({ type: "effect", name: e.n, match: e.m }); toast(`« ${e.n} » ajouté aux favoris`); }
+  persist(); render();
+}
+const filteredEffects = () => (S.effects ? S.effects.filter((e) => match(`${e.n} ${e.c}`, S.q.fx)) : []);
+VIEWS.fx = {
+  head: "Effets",
+  count: () => (S.effects ? S.effects.length : "…"),
+  search: true,
+  onEnter() { const f = filteredEffects()[0]; if (f) { S.sel.fx = f.m; render(); applyEffect(f); } },
+  list() {
+    if (!S.effects) { loadEffects(); return [h("div", { class: "empty" }, "Chargement des effets…")]; }
+    const list = filteredEffects();
+    if (!list.length) return [h("div", { class: "empty" }, "Aucun effet trouvé.")];
+    const out = [];
+    const mk = (e) => { const fav = isFavEffect(e.m) >= 0; return item({ t: e.n, compact: true, on: S.sel.fx === e.m, endIcon: fav ? ICON.starFill : ICON.starLine,
+      endClass: "star" + (fav ? " fav keep" : ""), endTip: "Favori", onEnd: () => toggleFavEffect(e),
+      onclick: () => { S.sel.fx = e.m; render(); }, ondblclick: () => applyEffect(e) }); };
+    const favs = list.filter((e) => isFavEffect(e.m) >= 0);
+    if (favs.length) { out.push(group("Favoris")); favs.forEach((e) => out.push(mk(e))); }
+    let cat = null;
+    list.slice().sort((a, b) => a.c.localeCompare(b.c) || a.n.localeCompare(b.n)).forEach((e) => { if (e.c !== cat) { cat = e.c; out.push(group(cat)); } out.push(mk(e)); });
+    return out;
+  },
+  main() {
+    const e = S.effects && S.effects.find((x) => x.m === S.sel.fx);
+    if (!e) return { title: "Effets", body: [h("div", { class: "empty" }, "Cherche un effet à gauche (ex : « gau blur »).\nEntrée applique le premier résultat, double-clic applique l'effet.")], primary: { label: "Appliquer", disabled: true } };
+    const fav = isFavEffect(e.m) >= 0;
+    return {
+      title: e.n,
+      head: [h("button", { class: "pill", onclick: () => toggleFavEffect(e) }, fav ? "★ Retirer des favoris" : "☆ Ajouter aux favoris")],
+      previewKey: e.m,
+      preview: () => [h("span", { class: "chip" }, e.c), h("div", { class: "big" }, e.n)],
+      body: [card(h("dl", { class: "info" }, h("dt", null, "Catégorie"), h("dd", null, e.c), h("dt", null, "Nom interne"), h("dd", null, e.m)))],
+      primary: { label: "Appliquer", disabled: !S.status.sel, run: () => applyEffect(e) },
+    };
+  },
+};
+function loadEffects() {
+  if (S._loadingFx) return; S._loadingFx = true;
+  call("effects").then((list) => { S.effects = list.sort((a, b) => a.n.localeCompare(b.n)); S._loadingFx = false; render(); })
+    .catch((e) => { S._loadingFx = false; toast(e.message, true); });
+}
+function applyEffect(e) { run(call("applyEffect", { match: e.m, name: e.n }), (n) => `${e.n} → ${plural(n, "calque")}`).catch(() => {}); }
+
+// ---------------------------------------------------------------- PRESETS
+const PTYPE = {
+  effect: ["Effets favoris", "Effet", ""],
+  ffx: ["Animations .ffx", ".ffx", "ffx"],
+  textanim: ["Animations de texte", "Anim. texte", "anim"],
+  text: ["Styles de texte", "Style", "text"],
+  curve: ["Courbes", "Courbe", "curve"],
+};
+function presetSub(p) {
+  if (p.type === "ffx") return p.folder || "Preset d'animation";
+  if (p.type === "text") return styleSummary(p.style || {});
+  if (p.type === "textanim") return animSummary(p.anim || {});
+  if (p.type === "curve") return `cubic-bezier(${bezStr(p.bez)})`;
+  return "Effet After Effects";
+}
+VIEWS.presets = {
+  head: "Presets",
+  count: () => S.data.presets.length,
+  search: true,
+  onEnter() { const f = S.data.presets.findIndex((p) => match(p.name + " " + presetSub(p), S.q.presets)); if (f >= 0) { S.sel.presets = f; render(); applyPreset(S.data.presets[f]); } },
+  list() {
+    const out = [];
+    Object.keys(PTYPE).forEach((type) => {
+      const list = presetsOf(type).filter(([p]) => match(p.name + " " + presetSub(p), S.q.presets));
+      if (!list.length) return;
+      out.push(group(PTYPE[type][0]));
+      list.forEach(([p, i]) => out.push(item({ t: p.name, s: presetSub(p), on: S.sel.presets === i, onclick: () => { S.sel.presets = i; render(); }, ondblclick: () => applyPreset(p) })));
+    });
+    if (!out.length) out.push(h("div", { class: "empty" }, S.q.presets ? "Aucun preset trouvé." : "Aucun preset pour l'instant.\nAjoute tes .ffx ci-dessous, ou ★ un effet, un style, une animation ou une courbe."));
+    return out;
+  },
+  foot() {
+    return [
+      h("button", { class: "pill sm", onclick: () => addFfx("pickFfx") }, "+ .ffx"),
+      h("button", { class: "pill sm", onclick: () => addFfx("pickFfxFolder") }, "+ Dossier"),
+      h("button", { class: "pill sm", onclick: () => run(call("exportData", { data: S.data }), (p) => (p ? "Exporté" : null)).catch(() => {}) }, "Exporter"),
+      h("button", { class: "pill sm", onclick: importPresets }, "Importer"),
+    ];
+  },
+  main() {
+    const i = S.sel.presets, p = i !== null ? S.data.presets[i] : null;
+    if (!p) return { title: "Presets", body: [h("div", { class: "empty" }, "Tous tes favoris au même endroit : effets, animations .ffx, animations de texte, styles et courbes.\nDouble-clic sur un preset pour l'appliquer.")], primary: { label: "Appliquer", disabled: true } };
+    const info = [h("dt", null, "Type"), h("dd", null, PTYPE[p.type] ? PTYPE[p.type][1] : p.type)];
+    if (p.type === "ffx") info.push(h("dt", null, "Fichier"), h("dd", null, p.path));
+    if (p.type === "effect") info.push(h("dt", null, "Nom interne"), h("dd", null, p.match));
+    if (p.type === "text") info.push(h("dt", null, "Style"), h("dd", null, styleSummary(p.style || {})));
+    if (p.type === "textanim") info.push(h("dt", null, "Animation"), h("dd", null, animSummary(p.anim || {})));
+    if (p.type === "curve") info.push(h("dt", null, "Courbe"), h("dd", null, `cubic-bezier(${bezStr(p.bez)})`));
+    const move = (dir) => { const j = i + dir; if (j < 0 || j >= S.data.presets.length) return; const a = S.data.presets; [a[i], a[j]] = [a[j], a[i]]; S.sel.presets = j; persist(); render(); };
+    const needs = p.type === "curve" ? S.status.keys < 1 : (p.type === "text" || p.type === "textanim") ? !S.status.text : !S.status.sel;
+    return {
+      title: p.name,
+      head: [
+        h("button", { class: "pill", onclick: () => move(-1), "data-tip": "Monter" }, "↑"),
+        h("button", { class: "pill", onclick: () => move(1), "data-tip": "Descendre" }, "↓"),
+        h("button", { class: "pill", onclick: async () => { const n = await modal({ title: "Renommer", input: p.name, okLabel: "Renommer" }); if (n && n.trim()) { p.name = n.trim(); persist(); render(); } } }, "Renommer"),
+        h("button", { class: "pill danger", onclick: async () => { if (await modal({ title: "Supprimer ce preset ?", text: p.type === "ffx" ? "Le fichier .ffx reste sur ton disque." : `« ${p.name} » sera retiré.`, okLabel: "Supprimer", danger: true })) { S.data.presets.splice(i, 1); S.sel.presets = null; persist(); render(); } } }, "Supprimer"),
+      ],
+      previewKey: JSON.stringify(p),
+      preview: () => [h("span", { class: "chip" }, h("span", { class: "badge " + (PTYPE[p.type] ? PTYPE[p.type][2] : "") }, PTYPE[p.type] ? PTYPE[p.type][1] : p.type)),
+        p.type === "text" ? h("div", { class: "big", style: { color: (p.style || {}).fill || "#fff", fontFamily: (p.style || {}).family ? `"${p.style.family}"` : "inherit" } }, p.name)
+        : p.type === "textanim" ? animPreview(buildSpec(Object.assign(animDefaults(p.anim.id), p.anim), p.name), p.name)
+        : p.type === "curve" ? h("div", { class: "bigcurve", html: miniCurve(p.bez).replace('width="26" height="26"', 'width="120" height="120"') })
+        : h("div", { class: "big" }, p.name)],
+      body: [card(h("dl", { class: "info" }, info))],
+      primary: { label: "Appliquer", disabled: needs, run: () => applyPreset(p) },
+    };
+  },
+};
+function applyPreset(p) {
+  if (p.type === "effect") return applyEffect({ m: p.match, n: p.name });
+  if (p.type === "text") return run(call("applyText", { style: p.style || {} }), (n) => `${p.name} → ${plural(n, "calque")}`).catch(() => {});
+  if (p.type === "ffx") return run(call("applyFfx", { path: p.path, name: p.name }), `${p.name} appliqué`).catch(() => {});
+  if (p.type === "textanim") return applyAnim(Object.assign(animDefaults(p.anim.id), p.anim), p.name);
+  if (p.type === "curve") return applyCurve(p.bez);
+}
+function addFfx(fn) {
+  run(call(fn)).then((list) => {
+    if (!list || !list.length) return;
+    let n = 0;
+    list.forEach((f) => { if (!S.data.presets.some((p) => p.type === "ffx" && p.path === f.path)) { S.data.presets.push({ type: "ffx", name: f.name, path: f.path, folder: f.folder }); n++; } });
+    persist(); render();
+    toast(`${plural(n, "preset")} ajouté${n > 1 ? "s" : ""}` + (list.length - n ? ` (${list.length - n} déjà présent${list.length - n > 1 ? "s" : ""})` : ""));
+  }).catch(() => {});
+}
+function importPresets() {
+  run(call("importData")).then((list) => {
+    if (!list) return;
+    let n = 0;
+    list.forEach((p) => {
+      const dup = S.data.presets.some((q) => q.type === p.type && ((p.path && q.path === p.path) || (p.match && q.match === p.match) || (!p.path && !p.match && q.name === p.name)));
+      if (!dup) { S.data.presets.push(p); n++; }
+    });
+    persist(); render(); toast(`${plural(n, "preset")} importé${n > 1 ? "s" : ""}`);
+  }).catch(() => {});
+}
+
+// ---------------------------------------------------------------- OUTILS
+function setTool(k, v) { set()[k] = v; persist(); live(); }
+VIEWS.tools = {
+  head: "Outils",
+  count: () => 3,
+  search: false,
+  list() {
+    return [group("Timeline"),
+      item({ t: "Calque d'effets", s: "Même durée que le calque", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
+      item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
+      group("LithFX"),
+      item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } })];
+  },
+  main() {
+    if (S.sel.tools === "update") return updateView();
+    if (S.sel.tools === "adjust") {
+      const nameInput = h("input", { class: "input", value: tool("adjName"), spellcheck: "false", style: { maxWidth: "240px" } });
+      nameInput.addEventListener("change", () => setTool("adjName", nameInput.value.trim() || "Adjustment"));
+      return {
+        title: "Calque d'effets",
+        previewKey: JSON.stringify([tool("adjSingle"), tool("adjName")]),
+        preview: adjPreview,
+        body: [card(
+          row(h("span", { class: "label" }, "Mode"), seg([[false, "Un par calque"], [true, "Un seul"]], !!tool("adjSingle"), (v) => setTool("adjSingle", v))),
+          row(h("span", { class: "label" }, "Nom"), nameInput)),
+          h("div", { class: "hint" }, "Le calque d'effets est placé juste au-dessus, avec le même point d'entrée et de sortie que le calque sélectionné.")],
+        primary: { label: "Créer", disabled: !S.status.sel, run: doAdjust },
+      };
+    }
+    const mode = tool("seqMode");
+    return {
+      title: "Enchaîner les clips",
+      previewKey: JSON.stringify([mode, tool(gapKey()), tool("seqOrder"), tool("seqRev"), tool("seqCTI")]),
+      preview: seqPreview,
+      body: [card(
+        row(h("span", { class: "label" }, "Mode"), seg([[0, "Bout à bout"], [1, "Cascade"]], mode, (v) => { set().seqMode = v; persist(); render(); })),
+        slider({ label: mode === 1 ? "Décalage entre chaque début" : "Écart entre les clips", min: -24, max: 48, unit: "img", get: () => tool(gapKey()), set: (n) => setTool(gapKey(), Math.round(n)) }),
+        row(h("span", { class: "label" }, "Ordre"), seg([[0, "Pile"], [1, "Sélection"], [2, "Temps"]], tool("seqOrder"), (v) => setTool("seqOrder", v))),
+        row(h("span", { class: "label" }, "Inverser l'ordre"), sw(!!tool("seqRev"), (v) => setTool("seqRev", v))),
+        row(h("span", { class: "label" }, "Démarrer à l'indicateur de temps"), sw(!!tool("seqCTI"), (v) => setTool("seqCTI", v)))),
+        h("div", { class: "hint" }, "Chaque mode garde son propre réglage. Écart négatif = les clips se chevauchent. « Pile » suit l'ordre des calques de haut en bas, « Temps » leur position actuelle.")],
+      primary: { label: "Enchaîner", disabled: S.status.sel < 2, run: doSequence },
+    };
+  },
+};
+function doAdjust() { run(call("adjust", { single: !!tool("adjSingle"), name: tool("adjName") }), (n) => `${plural(n, "calque")} d'effets créé${n > 1 ? "s" : ""}`).catch(() => {}); }
+function doSequence() { run(call("sequence", { mode: tool("seqMode"), gap: tool(gapKey()), order: tool("seqOrder"), reverse: !!tool("seqRev"), fromCTI: !!tool("seqCTI") }), (n) => `${n} clips enchaînés`).catch(() => {}); }
+
+// démo : 4 calques (ordre de pile 1→4), avec un ordre de sélection et des positions de départ d'exemple
+const DEMO = [
+  { n: 1, len: 3, st: 1.6, selRank: 2 },
+  { n: 2, len: 2, st: 0, selRank: 0 },
+  { n: 3, len: 3.5, st: 2.4, selRank: 3 },
+  { n: 4, len: 2.5, st: 0.8, selRank: 1 },
+];
+const DEMO_FPS = 10, DEMO_CTI = 1.2;
+function seqPreview() {
+  const mode = tool("seqMode"), gap = tool(gapKey()) / DEMO_FPS, order = tool("seqOrder"), rev = !!tool("seqRev"), cti = !!tool("seqCTI");
+  let arr = DEMO.slice();
+  if (order === 1) arr.sort((a, b) => a.selRank - b.selRank);
+  else if (order === 2) arr.sort((a, b) => a.st - b.st);
+  if (rev) arr.reverse();
+  let t = cti ? DEMO_CTI : Math.min(...DEMO.map((l) => l.st));
+  const pos = {}, rank = {};
+  arr.forEach((l, i) => { pos[l.n] = t; rank[l.n] = i + 1; t = (mode === 1 ? t : t + l.len) + gap; });
+  const min = Math.min(0, ...Object.values(pos)), max = Math.max(...DEMO.map((l) => pos[l.n] + l.len), cti ? DEMO_CTI : 0) + 0.3;
+  const span = max - min;
+  const tl = h("div", { class: "tl" });
+  DEMO.forEach((l) => tl.append(h("div", { class: "lane" },
+    h("span", { class: "lname" }, `Calque ${l.n}`),
+    h("div", { class: "track2" }, h("div", { class: "bar" + (rank[l.n] === 1 ? " blue" : ""), style: { left: ((pos[l.n] - min) / span * 100) + "%", width: (l.len / span * 100) + "%" } },
+      h("span", { class: "ord" }, rank[l.n]), `Clip ${l.n}`)))));
+  if (cti) tl.append(h("div", { class: "playhead", style: { left: `calc(72px + (100% - 72px) * ${(DEMO_CTI - min) / span})` } }, h("span", null, "Indicateur")));
+  tl.append(h("div", { class: "ruler" }));
+  const orderTxt = ["ordre de pile", "ordre de sélection (exemple)", "position dans le temps"][order] + (rev ? ", inversé" : "");
+  return [h("span", { class: "chip" }, `Aperçu · ${orderTxt}`), tl];
+}
+function adjPreview() {
+  const single = !!tool("adjSingle"), clips = [[0, 35], [28, 30], [62, 38]];
+  const tl = h("div", { class: "tl" });
+  const lane = (cls, left, width, txt) => h("div", { class: "lane" }, h("div", { class: "track2 full" }, h("div", { class: "bar " + cls, style: { left: left + "%", width: width + "%" } }, txt)));
+  if (single) tl.append(lane("adj", 0, 100, tool("adjName")));
+  clips.forEach(([st, w], i) => { if (!single) tl.append(lane("adj", st, w, tool("adjName"))); tl.append(lane("", st, w, `Clip ${i + 1}`)); });
+  tl.append(h("div", { class: "ruler" }));
+  return [h("span", { class: "chip" }, "Aperçu"), tl];
+}
+
+
+// ============================================================ mises à jour (GitHub)
+const UPD_BRANCH = "main", UPD_DIR = "LithFX";
+const updRepo = () => (set().updateRepo || "").trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function cmpVer(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+function normRepo(v) {
+  v = (v || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  if (v && !v.includes("/")) v += "/lithfx";
+  return /^[\w.-]+\/[\w.-]+$/.test(v) ? v : null;
+}
+async function resolveRef(repo) {
+  // le dernier commit exact évite le cache de GitHub (sinon une mise à jour peut mettre ~5 min à apparaître)
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/commits/${UPD_BRANCH}`, { cache: "no-store", headers: { Accept: "application/vnd.github+json" } });
+    if (r.ok) { const j = await r.json(); if (j && j.sha) return j.sha; }
+  } catch (e) { }
+  return UPD_BRANCH;
+}
+async function fetchText(repo, ref, path) {
+  const url = `https://raw.githubusercontent.com/${repo}/${ref}/${encodeURI(path)}` + (ref.length === 40 ? "" : `?t=${Date.now()}`);
+  let r;
+  try { r = await fetch(url, { cache: "no-store" }); } catch (e) { throw new Error("pas de connexion à GitHub"); }
+  if (r.status === 404) throw new Error(`introuvable sur GitHub (${path}) — le dépôt est-il public ?`);
+  if (!r.ok) throw new Error(`GitHub a répondu ${r.status} pour ${path}`);
+  return r.text();
+}
+async function checkUpdate(repo) {
+  const ref = await resolveRef(repo);
+  let info;
+  try { info = JSON.parse(await fetchText(repo, ref, "version.json")); } catch (e) { if (e instanceof SyntaxError) throw new Error("version.json illisible"); throw e; }
+  return { info, ref, repo, newer: cmpVer(info.version, VERSION) > 0 };
+}
+async function installUpdate(u) {
+  const ext = extensionPath();
+  if (!ext) throw new Error("dossier de l'extension inconnu");
+  const files = [];
+  for (const p of u.info.files) {
+    const c = await fetchText(u.repo, u.ref, `${UPD_DIR}/${p}`);
+    if (!c || c.length < 20) throw new Error(`fichier vide : ${p}`);
+    files.push({ p, c });
+  }
+  await call("writeFiles", { base: ext, files });
+  try { localStorage.setItem("lithfx.updated", JSON.stringify({ v: u.info.version, notes: u.info.notes || [], restart: !!u.info.restart })); } catch (e) { }
+}
+async function askRepo() {
+  const v = await modal({ title: "Source des mises à jour",
+    text: "Ton dépôt GitHub public qui contient LithFX, sous la forme pseudo/lithfx (ou juste ton pseudo).",
+    input: updRepo() || "", okLabel: "Enregistrer" });
+  if (v === null) return null;
+  const repo = normRepo(v);
+  if (!repo) { toast("Format attendu : pseudo/lithfx", true); return null; }
+  set().updateRepo = repo; persist(); await sleep(300);
+  return repo;
+}
+let updBusy = false;
+async function reloadWithUpdate() {
+  if (updBusy) return; updBusy = true;
+  const btn = $("#qReload"); btn.classList.add("busy");
+  let repo = updRepo();
+  if (!repo) repo = await askRepo();
+  if (repo) {
+    try {
+      toast("Recherche de mises à jour…");
+      const u = await checkUpdate(repo);
+      if (u.newer) {
+        toast(`Installation de LithFX ${u.info.version}…`);
+        await installUpdate(u);
+      } else {
+        try { sessionStorage.setItem("lithfx.uptodate", "1"); } catch (e) { }
+      }
+    } catch (e) {
+      toast("Mise à jour impossible : " + e.message + ". Rechargement local.", true);
+      await sleep(1800);
+    }
+  }
+  btn.classList.add("spin");
+  setTimeout(() => location.reload(), 250);
+}
+async function silentCheck() {
+  const repo = updRepo();
+  if (!repo) return;
+  try {
+    const u = await checkUpdate(repo);
+    S.update = u.newer ? u.info : null;
+    const btn = $("#qReload");
+    btn.classList.toggle("badge", !!u.newer);
+    btn.setAttribute("data-tip", u.newer ? `LithFX ${u.info.version} disponible — clique pour l'installer` : "Recharger (vérifie les mises à jour)");
+    if (S.tab === "tools" && S.sel.tools === "update") render();
+  } catch (e) { }
+}
+function afterUpdateNotice() {
+  try {
+    const raw = localStorage.getItem("lithfx.updated");
+    if (raw) {
+      localStorage.removeItem("lithfx.updated");
+      const u = JSON.parse(raw);
+      modal({ title: `LithFX ${u.v} installé ✓`, text: (u.notes && u.notes.length ? "Nouveautés :\n• " + u.notes.join("\n• ") : "La mise à jour est installée.")
+        + (u.restart ? "\n\nCette version modifie la configuration de l'extension : relance After Effects une fois." : ""), okLabel: "Super" });
+      return;
+    }
+    if (sessionStorage.getItem("lithfx.uptodate")) { sessionStorage.removeItem("lithfx.uptodate"); setTimeout(() => toast(`Tu as la dernière version (${VERSION})`), 400); }
+  } catch (e) { }
+}
+function updateView() {
+  const repo = updRepo(), up = S.update;
+  return {
+    title: "Mises à jour",
+    previewKey: JSON.stringify([repo, up && up.version]),
+    preview: () => [h("span", { class: "chip" }, "LithFX"), h("div", { class: "upd" },
+      h("div", { class: "big" }, VERSION), h("div", { class: "hint" }, up ? `Nouvelle version disponible : ${up.version}` : (repo ? "Version installée" : "Mises à jour automatiques non configurées")))],
+    body: [card(
+      row(h("span", { class: "label" }, "Dépôt GitHub"), h("code", { class: "bez" }, repo || "non configuré")),
+      row(h("span", { class: "hint" }, "Le bouton Recharger (en haut à droite) vérifie ce dépôt, installe la nouvelle version et rafraîchit le panneau."),
+        h("button", { class: "pill", onclick: async () => { if (await askRepo()) silentCheck().then(render); } }, "Modifier"))),
+      up && up.notes && up.notes.length ? card(h("span", { class: "label" }, `Nouveautés de la ${up.version}`), h("ul", { class: "notes" }, up.notes.map((n) => h("li", null, n)))) : null],
+    primary: { label: up ? `Installer la ${up.version}` : "Vérifier et recharger", run: reloadWithUpdate },
+  };
+}
+
+// ============================================================ rendu
+let current = null;
+function renderTabs() {
+  const nav = $("#tabs"); nav.innerHTML = "";
+  TABS.forEach((t) => nav.append(h("button", { class: "tab" + (S.tab === t.id ? " on" : ""), "data-tip": t.title, html: t.iconHtml || t.icon,
+    onclick: () => { S.tab = t.id; set().uiTab = t.id; persist(); $("#sideSearch").value = S.q[t.id] || ""; render(); } })));
+}
+function renderSide() {
+  const v = VIEWS[S.tab];
+  $("#sideTitle").textContent = v.head;
+  $("#sideCount").textContent = v.count();
+  $("#sideSearchWrap").style.display = v.search ? "" : "none";
+  const list = $("#sideList"), st = list.scrollTop;
+  list.innerHTML = ""; list.append(...v.list());
+  list.scrollTop = st;
+  const foot = $("#sideFoot"); foot.innerHTML = "";
+  if (v.foot) foot.append(...v.foot());
+}
+function buildPreview() {
+  current.previewEl = h("div", { class: "preview" + (current.keepPreview ? " keep" : "") }, current.preview());
+  return current.previewEl;
+}
+function renderMain() {
+  stopLoops(); curveEditorUpdate = null; curveCss = null; curveFields = [];
+  const body = $("#mainBody"), st = body.scrollTop;
+  current = VIEWS[S.tab].main();
+  $("#mainTitle").textContent = current.title;
+  const ha = $("#headActions"); ha.innerHTML = ""; if (current.head) ha.append(...current.head);
+  body.innerHTML = "";
+  if (current.top) body.append(current.top);
+  if (current.preview) body.append(buildPreview());
+  body.append(...(current.body || []).filter(Boolean));
+  body.scrollTop = st;
+  fitPreview();
+  renderActions();
+}
+function renderActions() {
+  const a = $("#actions"); a.innerHTML = "";
+  if (!current) return;
+  if (current.secondary) a.append(...current.secondary);
+  const p = current.primary;
+  if (p) a.append(h("button", { class: "btn primary", disabled: p.disabled ? true : null, onclick: () => p.run && p.run() }, p.label));
+  const st = S.status;
+  let info = !st.comp ? "Aucune composition active"
+    : !st.sel ? "Aucun calque sélectionné"
+    : `${plural(st.sel, "calque")} sélectionné${st.sel > 1 ? "s" : ""}` + (st.text ? ` · ${st.text} texte` : "");
+  if (st.comp && S.tab === "graph") info = st.keys ? `${plural(st.keys, "clé")} sélectionnée${st.keys > 1 ? "s" : ""}` : "Aucune image clé sélectionnée";
+  $("#selInfo").textContent = info;
+}
+// mise à jour légère (garde le focus des champs) ; l'aperçu n'est reconstruit que s'il a changé
+function live() {
+  if (!current) return;
+  const keepF = curveFields, keepC = curveCss;
+  const fresh = VIEWS[S.tab].main();
+  curveFields = keepF; curveCss = keepC; // l'éditeur de courbe reste celui affiché
+  current.primary = fresh.primary;
+  if (current.previewEl && fresh.preview && fresh.previewKey !== current.previewKey) {
+    if (S.tab !== "graph") stopLoops();
+    current.preview = fresh.preview; current.previewKey = fresh.previewKey;
+    current.previewEl.innerHTML = ""; current.previewEl.append(...fresh.preview());
+    fitPreview();
+  }
+  renderActions();
+}
+function render() { renderTabs(); renderSide(); renderMain(); }
+
+// ============================================================ statut
+let pollBusy = false;
+function setConn(ok) {
+  if (S.connected === ok) return;
+  S.connected = ok;
+  $("#connDot").className = "dot " + (ok ? "ok" : "err");
+  $("#connText").textContent = ok ? "Connecté" : "Déconnecté";
+}
+function pollNow() {
+  if (pollBusy) return; pollBusy = true;
+  call("status").then((st) => {
+    pollBusy = false; setConn(true);
+    const changed = JSON.stringify(st) !== JSON.stringify(S.status);
+    S.status = st;
+    $("#compName").textContent = st.comp || "Aucune comp";
+    if (changed && current) live();
+  }).catch(() => { pollBusy = false; setConn(false); });
+}
+
+// ============================================================ démarrage
+async function init() {
+  $("#qAdj").innerHTML = ICON.adj; $("#qSeq").innerHTML = ICON.seq; $("#qReload").innerHTML = ICON.reload;
+  $("#verText").textContent = "LithFX " + VERSION;
+  $("#qAdj").onclick = doAdjust;
+  $("#qSeq").onclick = doSequence;
+  $("#qReload").onclick = reloadWithUpdate;
+  $("#qReload").setAttribute("data-tip", "Recharger (vérifie les mises à jour)");
+
+  const search = $("#sideSearch");
+  search.addEventListener("input", () => { S.q[S.tab] = search.value; renderSide(); });
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && VIEWS[S.tab].onEnter) VIEWS[S.tab].onEnter();
+    if (e.key === "Escape") { search.value = ""; S.q[S.tab] = ""; renderSide(); }
+  });
+
+  const ext = extensionPath();
+  if (ext) { try { await evalRaw(`$.evalFile(new File(${JSON.stringify(ext + "/jsx/host.jsx")}))`); } catch (e) { } }
+
+  try { S.data = await call("loadData"); } catch (e) { toast(e.message, true); }
+  if (!S.data.settings) S.data.settings = {};
+  if (!S.data.presets) S.data.presets = [];
+  if (set().uiTab && VIEWS[set().uiTab]) S.tab = set().uiTab;
+  try { S.status = await call("status"); setConn(true); $("#compName").textContent = S.status.comp || "Aucune comp"; } catch (e) { setConn(false); }
+  render();
+  setInterval(pollNow, 1000);
+  afterUpdateNotice();
+  silentCheck();
+  setInterval(silentCheck, 30 * 60 * 1000);
+}
+init();

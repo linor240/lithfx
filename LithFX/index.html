@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>LithFX</title>
+  <script>
+    // Charge le CSS et le JS avec un paramètre unique : « Recharger » prend toujours la dernière version.
+    (function () {
+      var v = Date.now();
+      document.write('<link rel="stylesheet" href="css/style.css?v=' + v + '">');
+      window.__FK_V = v;
+    })();
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="logo" title="LithFX">
+        <svg viewBox="0 0 24 24" width="22" height="22"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cb8ff"/><stop offset="1" stop-color="#5b4bff"/></linearGradient></defs><path d="M12 2.5l7.5 4.6v9.8L12 21.5l-7.5-4.6V7.1z" fill="url(#lg)"/><path d="M12 2.5v19M4.5 7.1l7.5 4.6 7.5-4.6" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1"/></svg>
+      </div>
+      <nav class="tabs" id="tabs"></nav>
+      <div class="spacer"></div>
+      <div class="quick">
+        <button class="iconbtn" id="qAdj" data-tip="Calque d'effets sur la sélection"></button>
+        <button class="iconbtn" id="qSeq" data-tip="Enchaîner les clips sélectionnés"></button>
+        <button class="iconbtn" id="qReload" data-tip="Recharger LithFX"></button>
+      </div>
+    </header>
+
+    <div class="body">
+      <aside class="sidebar">
+        <div class="side-head"><span id="sideTitle"></span><span id="sideCount"></span></div>
+        <div class="side-search" id="sideSearchWrap">
+          <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="sideSearch" type="text" placeholder="Rechercher" spellcheck="false">
+        </div>
+        <div class="side-list" id="sideList"></div>
+        <div class="side-foot" id="sideFoot"></div>
+      </aside>
+
+      <main class="main">
+        <div class="main-head">
+          <h1 id="mainTitle"></h1>
+          <div class="head-actions" id="headActions"></div>
+        </div>
+        <div class="main-scroll" id="mainBody"></div>
+        <div class="actionbar">
+          <span class="selinfo" id="selInfo"></span>
+          <div class="actions" id="actions"></div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="statusbar">
+      <span class="dot" id="connDot"></span><span id="connText">Connexion…</span>
+      <span class="sep">·</span><span id="compName" class="ellipsis">Aucune comp</span>
+      <span class="spacer"></span>
+      <span id="verText">LithFX</span><span class="sep">·</span><span>After Effects</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="modalRoot"></div>
+  <div id="tip" class="tip"></div>
+
+  <script>document.write('<script src="js/main.js?v=' + window.__FK_V + '"><\/script>');</script>
+</body>
+</html>

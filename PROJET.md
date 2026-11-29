@@ -1,0 +1,216 @@
+---
+titre: LithFX
+type: projet
+statut: en cours
+version: 4.2
+dépôt: https://github.com/linor240/lithfx
+mis à jour: 2026-11-29
+tags: [projet, after-effects, plugin, edits-valorant, lithfx]
+---
+
+# LithFX : panneau tout-en-un pour After Effects
+
+> [!summary] En une phrase
+> Un panneau d'extension pour After Effects 2025 (Windows et Mac) qui rassemble tout ce qu'il faut pour monter des edits musicaux Valorant : propriétés, texte, courbes, effets, presets, musique (drops/BPM) et outils. Il se met à jour en un clic depuis GitHub.
+
+- **Nom :** LithFX (« Lith » pour lithium). ⚠️ Pas « LitFX » : ce renommage a été une erreur, annulée.
+- **Pour qui :** moi et mes amis monteurs, usage personnel.
+- **Inspirations :** Flow (courbes), AppleFX (look « Classique »), un dashboard Nextmove (look « Lith »).
+- **Dépôt :** https://github.com/linor240/lithfx
+- **Téléchargement (toujours la dernière version) :** https://github.com/linor240/lithfx/releases/latest/download/LithFX.zip
+- **Site de présentation :** https://linor240.github.io/lithfx (dossier `docs/`)
+
+---
+
+## 1. Installer et mettre à jour
+
+### Première installation
+1. Télécharger `LithFX.zip` et **extraire tout** le ZIP.
+2. Windows : double-clic sur `Installer LithFX.bat`. Mac : `Installer LithFX (Mac).command`.
+   - Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires > Exécuter quand même.
+3. Relancer After Effects, puis **Fenêtre > Extensions > LithFX**.
+4. Au premier lancement, un écran de bienvenue s'affiche, puis une vérification :
+   - « Écriture des fichiers » doit être verte.
+   - Si elle est rouge, cliquer « Activer pour moi » (Préférences > Scripts et expressions > Autoriser les scripts à écrire des fichiers).
+
+### Mises à jour
+- Bouton **Recharger** (flèche ronde en haut à droite) : il vérifie GitHub, télécharge la nouvelle version, l'installe et recharge le panneau, sans relancer AE.
+- Un point bleu sur le bouton indique qu'une mise à jour est disponible.
+- Le dépôt se règle dans Outils > Mises à jour (par défaut `linor240/lithfx`).
+
+---
+
+## 2. Fonctionnalités (par onglet)
+
+### Propriétés
+- **Transformation :** ancrage, position, échelle, rotation et opacité, avec un aperçu du calque à l'échelle de la comp.
+- **Les champs suivent automatiquement le calque sélectionné** (4.1). Le bouton « Lire » ne sert plus qu'à forcer une relecture.
+- Appliquer sur plusieurs calques à la fois. Un seul Ctrl+Z annule tout.
+- **Images clés depuis le panneau :** ‹ ◆ › sur chaque propriété (poser / retirer une clé, aller à la précédente / suivante), plus « Clé partout ».
+- **Actions rapides :** Centrer l'ancrage (fonctionne aussi sur les calques texte et forme), Centrer dans la comp, Réinitialiser, 3D, Flou de mouvement, Shy.
+
+### Texte
+- **Style :** contenu du texte (en haut), police, taille, couleurs, contour… Le calque texte sélectionné est lu tout seul quand la souris est sur le panneau.
+- Aperçu à la taille réelle dans la comp. « Nouveau » crée un calque texte avec ce style.
+- « Mes styles » : enregistrer un style, double-clic pour l'appliquer.
+- **Animations de texte :** Fondu aléatoire, Pop, Zoom, Montée (par mot), Machine à écrire.
+  - Réglages : direction Entrée / Sortie, durée, intensité, ordre.
+  - Fabrication : un animateur « LithFX · … » avec un sélecteur d'expression. « Retirer » l'enlève.
+
+### Graphes (courbes d'accélération, façon Flow)
+- Presets : Easy, Expo, Back… Éditeur de courbe bezier. On les applique aux images clés sélectionnées.
+- « Lire les clés » retrouve la courbe des clés sélectionnées. « Mes courbes » garde les courbes enregistrées.
+
+### Effets
+- **Recherche d'effets :** taper « gau », puis Entrée applique Flou gaussien.
+  - La liste est mémorisée et chargée au démarrage (4.0). Avant, elle mettait 20 à 30 s.
+  - ★ ajoute un effet aux favoris.
+- **Copier / coller les effets** d'un calque vers d'autres :
+  - Options : Remplacer ou Ajouter, et timing « au début de chaque calque ».
+- **Effets du calque :** les contrôles d'effets intégrés au panneau (curseurs en direct, ◆ clés, ↑ ↓ ⧉ ✕, interrupteur). Ça évite d'ouvrir le panneau Effect Controls d'AE.
+
+### Presets
+- Ajouter des `.ffx` un par un ou par dossier entier. Double-clic pour appliquer.
+- Renommer, réordonner, supprimer. Exporter / importer (pour les partager entre PC).
+- Les données sont dans `Folder.userData/LithFX` (les anciens presets FlowKit ont été migrés).
+
+### Musique
+- **Mes sons** (4.2) :
+  - La liste montre le dossier de sons (Téléchargements par défaut), les plus récents en haut, avec une écoute ▶.
+  - Un son tout juste téléchargé apparaît avec la mention « Nouveau » et il est déjà sélectionné.
+  - « Mettre dans la comp » : import, rangement dans le chutier « Sons », pose en bas de la comp, puis analyse automatique.
+- **Analyse et marqueurs :** BPM, temps, mesures, temps forts et drops. Une forme d'onde cliquable déplace l'indicateur de temps.
+  - Bouton « Poser les marqueurs » : `♪ DROP 1`, `♪ fort`, `♪ mesure`… « Effacer ♪ » les retire.
+  - Un réglage de sensibilité est disponible.
+  - Résultat validé en vrai : « marche plutôt pas mal ».
+- **Placer les clips :** un clip par marqueur, coupé au suivant. Options : type de marqueur, 1 sur N, ordre (pile ou sélection), à partir de l'indicateur de temps.
+
+### Outils
+- **Calque d'effets ou objet nul :** un par calque ou un seul pour toute la sélection, avec la même durée que le calque. Le nul peut être lié (parent).
+- **Enchaîner les clips :** bout à bout (avec un écart en images, négatif = chevauchement) ou en cascade.
+  - Options : inverser l'ordre, démarrer à l'indicateur de temps, aperçu animé.
+- **Intro texte** (ma recette automatisée) :
+  1. Copie du clip d'intro au-dessus du texte.
+  2. Cache par le texte (track matte).
+  3. Preset 1.
+  4. Précomposition « Intro · … ».
+  5. Preset 2.
+- **Shake :** secousse fluide plus un léger dézoom, forte au début puis à zéro au bout d'environ 12 images.
+  - Plusieurs shakes possibles sur le même calque (une seule expression avec une liste `hits`). « Retirer » l'enlève.
+- **Mises à jour, Apparence, Guide.**
+- Les boutons ronds en haut (calque d'effets / nul, enchaîner) sont des raccourcis vers ces outils.
+
+### Apparence et confort
+- **Deux looks :**
+  - **Classique :** style Apple, bleu.
+  - **Lith :** sombre, panneau intérieur arrondi, élément actif en pastille avec une barre néon magenta `#ff3ea5`. Deux variantes : **Opaque** ou **Glace** (liquid glass).
+- Transitions douces : la sélection glisse d'un bouton à l'autre et le contenu apparaît en fondu. Elles sont indépendantes du réglage d'animations de Windows, avec un interrupteur Animations dans LithFX.
+- **Mise en page adaptative selon la taille du panneau ancré :**
+  - étroit : la liste devient un menu ▾ sur le titre ;
+  - bas : Appliquer reste visible ;
+  - large : l'aperçu est à gauche.
+
+---
+
+## 3. Comment c'est construit (pour reprendre le code)
+
+| Fichier | Rôle |
+|---|---|
+| `LithFX/CSXS/manifest.xml` | Déclaration de l'extension CEP (id `com.lithfx.panel`, AE 18.0+, Node activé) |
+| `LithFX/index.html` | Squelette du panneau, thème appliqué dès le chargement |
+| `LithFX/js/main.js` | Toute l'interface (onglets = `VIEWS.*`), l'analyse musicale et la mise à jour. `const VERSION` = version affichée |
+| `LithFX/jsx/host.jsx` | Côté After Effects (ExtendScript) : toutes les actions `API.*`. Enregistré **en UTF-8 avec BOM** |
+| `LithFX/css/style.css` | Styles, thèmes Classique / Lith / Glace, mise en page adaptative |
+| `version.json` | Version publiée, notes et liste des fichiers que la mise à jour doit télécharger |
+| `.github/workflows/release.yml` + `.github/scripts/build_release.py` | Quand `version.json` change : fabrique `LithFX.zip` et la Release GitHub |
+| `docs/` | Site de présentation (GitHub Pages) |
+| `CHECKLIST.md` | Check-list de test dans AE avant de partager une version |
+| `Installer LithFX.bat` / `.command` | Installateurs (copie + mode debug CEP, car l'extension n'est pas signée) |
+
+**Principes techniques**
+- Le panneau appelle AE avec `evalScript("FK.run(nom, args JSON)")`. AE répond en JSON `{ok, data | msg}`.
+- **Mise à jour automatique :**
+  1. L'API GitHub donne le dernier commit de `main`.
+  2. Le panneau lit `version.json` à ce commit et télécharge les fichiers listés.
+  3. `API.writeFiles` les écrit (fichiers `.new` puis renommage).
+  4. Le panneau se recharge.
+- **Pour publier une version :**
+  1. Monter `VERSION` dans `main.js`, `Version` dans `manifest.xml` et `version` dans `version.json`.
+  2. Lister les fichiers modifiés dans `version.json`.
+  3. Commit et push sur `main`.
+  4. La Release se fait toute seule.
+- **Interrogation d'AE :**
+  - État complet uniquement quand la souris est sur le panneau ou qu'il a le focus. Ça évite une erreur d'AE pendant la saisie en coréen (IME).
+  - Sinon, un état « léger » toutes les 1,2 s (comp, sélection, calque) pour suivre le calque sélectionné.
+- **Analyse musicale (dans le panneau, Web Audio) :**
+  1. Les basses sont isolées par un filtre passe-bas à 140 Hz.
+  2. L'énergie est découpée en tranches de 10 ms, d'où une enveloppe d'attaques.
+  3. Le tempo est trouvé par autocorrélation (préférence autour de 130 BPM), puis les temps sont calés sur les kicks.
+  4. Mesures et temps forts : variation d'énergie des basses.
+  5. Drops : 2 s après comparées à 2 s avant, seuil de volume, calage sur le kick.
+
+---
+
+## 4. Historique des versions
+
+| Version | Date | Nouveautés |
+|---|---|---|
+| ≤ 2.1 | 2026-11 | Ancien « FlowKit » (ScriptUI), puis passage en panneau HTML style Apple. Propriétés, effets, texte, presets, calque d'effets, enchaîner, Recharger, molette |
+| 2.2 | 28/11 | Mises à jour automatiques depuis GitHub |
+| 2.3 | 28/11 | Numéros des clips centrés dans l'aperçu Enchaîner |
+| 2.4 | 28/11 | Mise en page adaptée à la taille du panneau |
+| 2.5 | 28/11 | Choix calque d'effets / objet nul |
+| 2.6 | 28/11 | Premier lancement, vérification, installateur Mac, check-list. Release automatique du ZIP |
+| 2.7 | 28/11 | Effet « Apparition brûlée », **retiré en 2.8** (ne marchait pas) |
+| 2.8 | 28/11 | Shake (secousse + dézoom) |
+| 2.9 | 28/11 | Correctif : erreur AE en écrivant du texte en coréen |
+| 2.10 | 28/11 | Correctif : Centrer l'ancrage sur texte / forme |
+| 3.0 | 28/11 | Onglet Musique (BPM, drops, temps forts, marqueurs, placement) |
+| 3.1 | 28/11 | Copier / coller les effets |
+| 3.2 | 28/11 | Intro texte automatisée |
+| 3.3 | 28/11 | Apparences (renommage LitFX, erreur) |
+| 3.4 | 28/11 | Retour à LithFX, look Lith refait (néon magenta) |
+| 3.5–3.6 | 28/11 | Transitions douces, indépendantes de Windows |
+| 3.7 | 28/11 | Images clés depuis le panneau |
+| 3.8 | 29/11 | Mise en page pour largeur moyenne |
+| 3.9 | 29/11 | Effets du calque (contrôles d'effets intégrés) |
+| 4.0 | 29/11 | Liste des effets mémorisée (chargement rapide), site de présentation |
+| 4.1 | 29/11 | Suivi automatique du calque sélectionné (plus besoin de « Lire ») |
+| 4.2 | 29/11 | Musique > Mes sons (dossier vers la comp en un clic, puis analyse) |
+
+---
+
+## 5. Décisions prises
+
+- **Effet burn :** abandonné, il ne rendait rien de bon dans AE.
+- **Sous-titres SRT et autres idées génériques :** pas utiles pour mon usage (edits Valo).
+- **Spotify / YouTube vers MP3 :** on ne le fait pas (contournement de protection et droits d'auteur).
+  - À la place : « Mes sons » importe en un clic les sons obtenus légalement (achat, free downloads d'artistes, NCS, bibliothèque audio YouTube, Epidemic / Artlist).
+- **Export pour Topaz :** exporter en intermédiaire de qualité (QuickTime ProRes, par exemple) plutôt qu'en H.264 avant l'upscale.
+
+---
+
+## 6. À faire / à vérifier
+
+- [ ] **Activer GitHub Pages** pour le site : dépôt > Settings > Pages > Deploy from a branch > `main` / `/docs`.
+- [ ] Faire la **check-list complète dans AE** (`CHECKLIST.md`). Pas encore vérifiés en conditions réelles :
+  - animations de texte
+  - courbes
+  - mise à jour automatique (`writeFiles`)
+  - coller les effets
+  - précomposition de l'Intro texte
+  - Effets du calque
+  - images clés
+  - installateur Mac
+  - « Activer pour moi » sans redémarrer
+  - Mes sons (import et écoute ▶)
+- [ ] Tester sur le PC d'un ami (installation depuis zéro).
+- [ ] Idée non faite, proposée en option : afficher ma playlist Spotify dans le panneau (titres seulement) avec un ✓ pour les morceaux déjà présents dans mon dossier de sons.
+
+---
+
+## 7. Reprendre le projet plus tard
+
+1. Ouvrir une session Claude Code sur le dépôt `linor240/lithfx`.
+2. Lui donner ce fichier (`PROJET.md`) comme contexte : il résume tout.
+3. Décrire le problème ou l'idée. Chaque nouvelle version est publiée sur `main`, puis **Recharger** dans le panneau.

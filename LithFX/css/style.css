@@ -682,3 +682,17 @@ html[data-anim="0"] #mainBody.enter > * { animation: none; }
 .slider .valbox { align-items: center; }
 html[data-theme="lit"] .kbtn.dia.on svg { filter: drop-shadow(0 0 4px rgba(255,62,165,.8)); }
 html.compact .keyctl { margin-left: 4px; }
+
+/* ---------- largeur moyenne (panneau ancré ~640-960 px) : liste plus étroite, libellés courts */
+html.medium .sidebar { width: 190px; }
+html.medium .head-actions .l-long, html.medium .actions .l-long { display: none; }
+html.medium .head-actions .l-short, html.medium .actions .l-short { display: inline; }
+html.medium .main-head { padding: 12px 16px; gap: 8px; }
+html.medium .main-head h1 { font-size: 18px; }
+html.medium .main-scroll { padding: 14px 16px; gap: 14px; }
+html.medium .item .s { font-size: 11.5px; }
+html.medium .pill { padding: 0 10px; }
+html.medium .num { width: 76px; }
+html.short .frame { max-width: 230px; }
+html.short .shk-frame, html.short .burnbox { max-width: 260px; }
+html.medium .frame { max-width: 300px; }

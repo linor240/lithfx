@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.7";
+const VERSION = "3.8";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -240,6 +240,7 @@ function applyLayout() {
   const side = compact ? 0 : Math.min(340, Math.max(210, w * 0.34));
   const two = !compact && (w - side) >= 720 && (hgt < 760 || w >= 1150);
   root.classList.toggle("compact", compact);
+  root.classList.toggle("medium", !compact && w < 960);
   root.classList.toggle("short", hgt < 640);
   root.classList.toggle("tiny", hgt < 430);
   root.classList.toggle("two", two);

@@ -1,14 +1,12 @@
 {
-  "version": "3.7",
+  "version": "3.8",
   "notes": [
-    "Propriétés : boutons ‹ ◆ › pour poser / supprimer des images clés et aller à la clé précédente / suivante",
-    "La clé prend la valeur modifiée dans le panneau (sinon celle du calque) ; bouton « Clé partout »",
-    "Les champs suivent le calque et le temps courant, comme dans After Effects"
+    "Panneau ancré de largeur moyenne : liste plus étroite, titres complets, boutons en libellés courts",
+    "Aperçu du calque plus compact quand le panneau est bas"
   ],
   "restart": false,
   "files": [
     "css/style.css",
-    "js/main.js",
-    "jsx/host.jsx"
+    "js/main.js"
   ]
 }

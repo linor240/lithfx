@@ -1,10 +1,9 @@
 {
-  "version": "4.0",
+  "version": "4.1",
   "notes": [
-    "L'onglet Effets s'ouvre instantanément : la liste des effets est mémorisée (plus d'attente de 20-30 s)",
-    "Chargement de la liste beaucoup plus rapide, fait au démarrage seulement la 1re fois ou quand After Effects change de version",
-    "Bouton « Actualiser la liste » après l'installation de nouveaux plugins",
-    "Nouveau site : linor240.github.io/lithfx"
+    "Plus besoin de « Lire » : Transformation suit le calque sélectionné, même quand la souris est dans la timeline",
+    "Texte > Style lit automatiquement le calque texte sélectionné",
+    "Changer de calque abandonne les modifications non appliquées et affiche les valeurs du nouveau calque"
   ],
   "restart": false,
   "files": [

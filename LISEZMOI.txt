@@ -1,4 +1,4 @@
-﻿LithFX 4.0 — panneau d'outils pour After Effects
+﻿LithFX 4.1 — panneau d'outils pour After Effects
 =================================================
 
 INSTALLATION — WINDOWS

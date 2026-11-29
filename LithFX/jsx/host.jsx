@@ -103,9 +103,15 @@
     function r2(n) { return Math.round(n * 100) / 100; }
 
     // ------------------------------------------------------------------ statut
-    API.status = function () {
+    API.status = function (a) {
         var c = app.project ? app.project.activeItem : null;
         if (!(c && c instanceof CompItem)) return { comp: null, sel: 0, text: 0, keys: 0 };
+        // version légère (quand la souris n'est pas sur le panneau) : quel calque, quel temps — sans rien lire d'autre
+        if (a && a.light) {
+            var sl = c.selectedLayers, tx = 0;
+            for (var li = 0; li < sl.length; li++) if (sl[li] instanceof TextLayer) tx++;
+            return { light: 1, comp: c.name, sel: sl.length, text: tx, time: c.time, lid: sl.length ? sl[0].index + ":" + sl[0].name : "" };
+        }
         var s = c.selectedLayers, t = 0, txt = null, keys = 0, i;
         for (i = 0; i < s.length; i++) if (s[i] instanceof TextLayer) {
             t++;
@@ -124,7 +130,7 @@
             try { var fxp = s[0].property("ADBE Effect Parade"); if (fxp) { ln += ":" + fxp.numProperties; for (var fi = 1; fi <= fxp.numProperties; fi++) ln += (fxp.property(fi).enabled ? "+" : "-"); } } catch (e) { }
             try { kf = {}; for (var kk in KP) { var ps = kprops(s[0], kk); kf[kk] = ps.length ? [ps[0].numKeys, keyAt(ps[0], c.time, c.frameDuration) ? 1 : 0] : [0, 0]; } } catch (e) { kf = null; }
         }
-        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration, kf: kf, ln: ln };
+        return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration, kf: kf, ln: ln, lid: s.length ? s[0].index + ":" + s[0].name : "" };
     };
 
     // ------------------------------------------------------------------ propriétés

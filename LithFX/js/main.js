@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.0";
+const VERSION = "4.1";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -317,20 +317,43 @@ function keyNav(k, dir) {
 }
 // les champs suivent le calque (temps courant / calque sélectionné) tant que rien n'est en cours de modification
 let followKey = "";
+let followLid = "";
+function editingInPanel() {
+  const ae = document.activeElement;
+  return document.hasFocus() && ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT") && $("#mainBody").contains(ae);
+}
 function followLayer(force) {
   if (S.tab !== "props" || S.sel.props !== "transform" || !S.status.sel) return;
-  if (Object.keys(S.tf.dirty).length) return;
-  const ae = document.activeElement;
-  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") && $("#mainBody").contains(ae)) return;
-  const key = `${S.status.ln}|${Math.round((S.status.time || 0) * 1000)}`;
-  if (!force && key === followKey) return;
-  followKey = key;
+  const lid = S.status.lid || S.status.ln || "";
+  const newLayer = lid !== followLid;
+  if (newLayer) { S.tf.dirty = {}; }            // autre calque : on repart de ses valeurs
+  else if (Object.keys(S.tf.dirty).length || editingInPanel()) return;
+  const key = `${lid}|${Math.round((S.status.time || 0) * 1000)}`;
+  if (!force && !newLayer && key === followKey) return;
+  followKey = key; followLid = lid;
   call("readTransform").then((r) => {
     if (Object.keys(S.tf.dirty).length) return;
     S.tf.v = r;
     if (S.tab === "props" && S.sel.props === "transform") renderMain();
   }).catch(() => {});
 }
+// Texte > Style : lit le calque texte sélectionné (seulement quand le panneau est utilisé, pour ne jamais gêner une saisie)
+let followTextLid = "";
+function followText() {
+  if (S.tab !== "text" || S.sel.text !== "style" || !S.status.text || !panelActive()) return;
+  const lid = S.status.lid || "";
+  if (lid === followTextLid) return;
+  if (Object.keys(S.tx.dirty).length && lid === followTextLid) return;
+  followTextLid = lid;
+  call("readText").then((st) => {
+    const content = S.tx.v.content;
+    S.tx.v = Object.assign(st, { content: S.tx.dirty.content ? content : undefined });
+    S.tx.dirty = S.tx.dirty.content ? { content: true } : {};
+    if (S.tab === "text" && S.sel.text === "style") renderMain();
+  }).catch(() => {});
+}
+let panelHovered = false;
+const panelActive = () => panelHovered || document.hasFocus();
 
 // ============================================================ onglets
 const TABS = [
@@ -2028,6 +2051,7 @@ function renderMain() {
   renderActions();
   paintKeys();
   followLayer(false);
+  followText();
 }
 function renderActions() {
   const a = $("#actions"); a.innerHTML = "";
@@ -2079,8 +2103,20 @@ function pollNow() {
     const changed = JSON.stringify(st) !== JSON.stringify(S.status);
     S.status = st;
     $("#compName").textContent = st.comp || "Aucune comp";
-    if (changed && current) { live(); paintKeys(); followLayer(false); if (S.tab === "fx" && S.sel.fx === "layer" && lfxKey() !== S.lfx.key) lfxRefresh(false); }
+    if (changed && current) { live(); paintKeys(); followLayer(false); followText(); if (S.tab === "fx" && S.sel.fx === "layer" && lfxKey() !== S.lfx.key) lfxRefresh(false); }
   }).catch(() => { pollBusy = false; setConn(false); });
+}
+// souris ailleurs : on vérifie seulement quel calque est sélectionné (rien d'autre n'est lu)
+function pollLight() {
+  if (pollBusy) return; pollBusy = true;
+  call("status", { light: true }).then((st) => {
+    pollBusy = false; setConn(true);
+    const moved = st.lid !== S.status.lid || st.sel !== S.status.sel || st.comp !== S.status.comp || Math.abs((st.time || 0) - (S.status.time || 0)) > 1e-4;
+    if (!moved) return;
+    Object.assign(S.status, { comp: st.comp, sel: st.sel, text: st.text, time: st.time, lid: st.lid });
+    $("#compName").textContent = st.comp || "Aucune comp";
+    if (current) { renderActions(); followLayer(false); }
+  }).catch(() => { pollBusy = false; });
 }
 
 // ============================================================ démarrage
@@ -2120,11 +2156,12 @@ async function init() {
   // On n'interroge After Effects que si le panneau est utilisé (souris dessus ou focus) :
   // sinon l'interrogation peut tomber pendant la saisie d'un texte dans AE (clavier coréen,
   // japonais, chinois…) et provoquer une erreur d'After Effects.
-  let hovered = false;
-  document.documentElement.addEventListener("mouseenter", () => { hovered = true; pollNow(); });
-  document.documentElement.addEventListener("mouseleave", () => { hovered = false; });
+  document.documentElement.addEventListener("mouseenter", () => { panelHovered = true; pollNow(); });
+  document.documentElement.addEventListener("mouseleave", () => { panelHovered = false; });
+  document.addEventListener("mousemove", () => { if (!panelHovered) { panelHovered = true; pollNow(); } }, { passive: true });
   window.addEventListener("focus", pollNow);
-  setInterval(() => { if (hovered || document.hasFocus()) pollNow(); }, 1000);
+  setInterval(() => { if (panelActive()) pollNow(); }, 1000);
+  setInterval(() => { if (!panelActive()) pollLight(); }, 1200);
   afterUpdateNotice();
   await checkSetup();
   preloadEffects(S.setup && S.setup.ae);

@@ -62,6 +62,10 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **5.5** « Remplacer » enlève d'abord les effets existants. Ctrl/Cmd+Z annule tout le collage en une fois.
 - [ ] **5.6** Rien d'étrange n'apparaît dans le panneau Projet après un collage.
 
+- [ ] **5.7** Effets > Effets du calque : les effets du calque sélectionné apparaissent avec leurs réglages ; bouger un curseur modifie l'effet en direct.
+- [ ] **5.8** ◆ sur un réglage pose une clé ; ‹ › naviguent ; ↑ ↓ ⧉ ✕ et l'interrupteur agissent sur l'effet.
+- [ ] **5.9** Change de calque dans la timeline : la liste se met à jour (survole le panneau).
+
 ## 6. Presets
 - [ ] **6.1** « + .ffx » : ajoute un preset d'animation ; un double-clic l'applique.
 - [ ] **6.2** « + Dossier » ajoute tous les .ffx d'un dossier.

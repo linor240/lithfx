@@ -1,12 +1,14 @@
 {
-  "version": "3.8",
+  "version": "3.9",
   "notes": [
-    "Panneau ancré de largeur moyenne : liste plus étroite, titres complets, boutons en libellés courts",
-    "Aperçu du calque plus compact quand le panneau est bas"
+    "Effets > « Effets du calque » : les réglages des effets du calque sélectionné directement dans LithFX (remplace le panneau Effect Controls)",
+    "Curseurs, cases, menus, couleurs, points, choix de calque ; activer / désactiver, monter, descendre, dupliquer, supprimer",
+    "Images clés ‹ ◆ › sur chaque réglage ; mise à jour quand tu changes de calque ou de temps"
   ],
   "restart": false,
   "files": [
     "css/style.css",
-    "js/main.js"
+    "js/main.js",
+    "jsx/host.jsx"
   ]
 }

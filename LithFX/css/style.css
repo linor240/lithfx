@@ -696,3 +696,17 @@ html.medium .num { width: 76px; }
 html.short .frame { max-width: 230px; }
 html.short .shk-frame, html.short .burnbox { max-width: 260px; }
 html.medium .frame { max-width: 300px; }
+
+/* effets du calque */
+.fxcard { gap: 12px; }
+.fxcard.off > :not(.fxhead) { opacity: .45; }
+.fxhead { display: flex; align-items: center; gap: 10px; }
+.fxname { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0; }
+.fxname .chev { display: inline-block; color: var(--text-3); transition: transform .15s; font-size: 16px; }
+.fxname .chev.open { transform: rotate(90deg); }
+.fxbtns { display: flex; gap: 2px; }
+.kbtn.danger:hover { color: var(--red); }
+.fxgroup { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); margin-top: 4px; }
+.label.expr { color: #f5b041; }
+.fxcard .slider .label { white-space: normal; }

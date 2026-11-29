@@ -121,6 +121,7 @@
         var kf = null, ln = "";
         if (s.length) {
             ln = s[0].index + ":" + s[0].name;
+            try { var fxp = s[0].property("ADBE Effect Parade"); if (fxp) { ln += ":" + fxp.numProperties; for (var fi = 1; fi <= fxp.numProperties; fi++) ln += (fxp.property(fi).enabled ? "+" : "-"); } } catch (e) { }
             try { kf = {}; for (var kk in KP) { var ps = kprops(s[0], kk); kf[kk] = ps.length ? [ps[0].numKeys, keyAt(ps[0], c.time, c.frameDuration) ? 1 : 0] : [0, 0]; } } catch (e) { kf = null; }
         }
         return { comp: c.name, w: c.width, h: c.height, fps: c.frameRate, sel: s.length, text: t, txt: txt, keys: keys, time: c.time, dur: c.duration, kf: kf, ln: ln };
@@ -1131,5 +1132,104 @@
         return best;
     };
 
-    FK.version = "3.7";
+
+    // ------------------------------------------------------------------ contrôles d'effets (comme le panneau Effect Controls)
+    function fxLayer(c, ref) {
+        var L = null;
+        if (ref && ref.index <= c.numLayers && c.layer(ref.index).name === ref.name) L = c.layer(ref.index);
+        if (!L) { var s = c.selectedLayers; if (s.length) L = s[0]; }
+        if (!L) throw new Error("Sélectionne un calque.");
+        return L;
+    }
+    function byPath(L, path) {
+        var g = L.property("ADBE Effect Parade");
+        for (var i = 0; i < path.length; i++) { g = g.property(path[i]); if (!g) throw new Error("Réglage introuvable (l'effet a changé ?) : clique sur ↻."); }
+        return g;
+    }
+    function readParams(c, g, path, out, depth, t, fr) {
+        for (var i = 1; i <= g.numProperties; i++) {
+            var p = g.property(i), pp = path.concat([i]);
+            if (p.propertyType !== PropertyType.PROPERTY) {
+                if (p.numProperties) { out.push({ kind: "group", name: p.name, depth: depth }); readParams(c, p, pp, out, depth + 1, t, fr); }
+                continue;
+            }
+            var vt = p.propertyValueType;
+            if (vt === PropertyValueType.NO_VALUE) continue;
+            var d = { path: pp, name: p.name, depth: depth, keys: 0, at: 0, expr: 0 };
+            try { d.keys = p.numKeys; d.at = keyAt(p, t, fr) ? 1 : 0; } catch (e) { }
+            try { d.expr = (p.canSetExpression && p.expression && p.expressionEnabled) ? 1 : 0; } catch (e) { }
+            try { d.anim = p.canVaryOverTime ? 1 : 0; } catch (e) { d.anim = 0; }
+            var v = null;
+            try { v = p.valueAtTime(t, false); } catch (e) { try { v = p.value; } catch (e2) { } }
+            if (vt === PropertyValueType.ONE_D) {
+                d.kind = "num"; d.v = v;
+                try { if (p.hasMin) d.min = p.minValue; if (p.hasMax) d.max = p.maxValue; } catch (e) { }
+                var dd = false;
+                try { dd = !!p.isDropdownEffect; } catch (e) { }
+                if (dd || (d.min === 1 && d.max !== undefined && d.max <= 16 && Math.round(v) === v && d.max - d.min >= 1)) {
+                    d.kind = "menu";
+                    try { var items = p.propertyParameters; if (items && items.length) d.items = items; } catch (e) { }
+                } else if (d.min === 0 && d.max === 1 && (v === 0 || v === 1)) d.kind = "check";
+            } else if (vt === PropertyValueType.COLOR) { d.kind = "color"; d.v = v; }
+            else if (vt === PropertyValueType.TwoD || vt === PropertyValueType.TwoD_SPATIAL || vt === PropertyValueType.ThreeD || vt === PropertyValueType.ThreeD_SPATIAL) { d.kind = "vec"; d.v = v; }
+            else if (vt === PropertyValueType.LAYER_INDEX) {
+                d.kind = "layer"; d.v = v; d.items = [];
+                for (var k = 1; k <= c.numLayers; k++) d.items.push(k + ". " + c.layer(k).name);
+            } else d.kind = "other";
+            out.push(d);
+        }
+    }
+    API.fxList = function (a) {
+        var c = comp(), L = fxLayer(c, a && a.layer), fx = L.property("ADBE Effect Parade"), t = c.time, fr = c.frameDuration, out = [];
+        if (!fx) return { layer: { index: L.index, name: L.name }, effects: [] };
+        for (var i = 1; i <= fx.numProperties; i++) {
+            var e = fx.property(i), params = [];
+            readParams(c, e, [i], params, 0, t, fr);
+            out.push({ i: i, name: e.name, match: e.matchName, on: e.enabled ? 1 : 0, params: params });
+        }
+        return { layer: { index: L.index, name: L.name }, effects: out };
+    };
+    API.fxSet = function (a) {
+        var c = comp(), L = fxLayer(c, a.layer), p = byPath(L, a.path), t = c.time;
+        return undo("Réglage d'effet", function () {
+            var v = a.v;
+            if (p.propertyValueType === PropertyValueType.ONE_D && typeof v !== "number") v = parseFloat(v);
+            if (p.numKeys > 0 || a.key) p.setValueAtTime(t, v); else p.setValue(v);
+            return true;
+        });
+    };
+    API.fxKey = function (a) {
+        var c = comp(), L = fxLayer(c, a.layer), p = byPath(L, a.path), t = c.time, fr = c.frameDuration;
+        if (!p.canVaryOverTime) throw new Error("Ce réglage ne peut pas être animé.");
+        return undo("Clé d'effet", function () {
+            var ki = keyAt(p, t, fr);
+            if (ki) { p.removeKey(ki); return "remove"; }
+            p.setValueAtTime(t, p.valueAtTime(t, false)); return "add";
+        });
+    };
+    API.fxNav = function (a) {
+        var c = comp(), L = fxLayer(c, a.layer), p = byPath(L, a.path), t = c.time, fr = c.frameDuration, best = null;
+        for (var k = 1; k <= p.numKeys; k++) {
+            var kt = p.keyTime(k);
+            if (a.dir > 0 && kt > t + fr / 2 && (best === null || kt < best)) best = kt;
+            if (a.dir < 0 && kt < t - fr / 2 && (best === null || kt > best)) best = kt;
+        }
+        if (best === null) throw new Error("Pas d'image clé " + (a.dir > 0 ? "après" : "avant") + " l'indicateur de temps.");
+        c.time = best; return best;
+    };
+    // op : toggle / up / down / dup / delete
+    API.fxOp = function (a) {
+        var c = comp(), L = fxLayer(c, a.layer), fx = L.property("ADBE Effect Parade"), e = fx.property(a.i);
+        if (!e) throw new Error("Effet introuvable : clique sur ↻.");
+        return undo("Effet : " + e.name, function () {
+            if (a.op === "toggle") e.enabled = !e.enabled;
+            else if (a.op === "up" && a.i > 1) e.moveTo(a.i - 1);
+            else if (a.op === "down" && a.i < fx.numProperties) e.moveTo(a.i + 1);
+            else if (a.op === "dup") e.duplicate();
+            else if (a.op === "delete") e.remove();
+            return true;
+        });
+    };
+
+    FK.version = "3.9";
 })();

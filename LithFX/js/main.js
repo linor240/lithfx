@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.8";
+const VERSION = "3.9";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -78,7 +78,7 @@ const S = {
   effects: null,
   fonts: undefined,
   q: { props: "", text: "", graph: "", fx: "", presets: "", music: "", tools: "" },
-  sel: { props: "transform", text: "style", graph: "b:easy", fx: null, presets: null, music: "analyze", tools: "adjust" },
+  sel: { props: "transform", text: "style", graph: "b:easy", fx: "layer", presets: null, music: "analyze", tools: "adjust" },
   tf: { v: {}, dirty: {}, link: true },
   tx: { v: {}, dirty: {} },
   an: null,             // réglages de l'animation de texte affichée
@@ -296,7 +296,7 @@ function keyCtl(k) {
 }
 function paintKeys() {
   const kf = S.status.kf || {};
-  document.querySelectorAll(".kbtn.dia").forEach((b) => {
+  document.querySelectorAll(".kbtn.dia[data-k]").forEach((b) => {
     const k = b.getAttribute("data-k"), st = k === "all" ? null : kf[k];
     b.classList.toggle("on", !!(st && st[1]));
     b.classList.toggle("has", !!(st && st[0] && !st[1]));
@@ -943,7 +943,9 @@ VIEWS.fx = {
   search: true,
   onEnter() { const f = filteredEffects()[0]; if (f) { S.sel.fx = f.m; render(); applyEffect(f); } },
   list() {
-    const top = S.q.fx ? [] : [group("Copier / coller"),
+    const top = S.q.fx ? [] : [group("Calque"),
+      item({ t: "Effets du calque", s: S.lfx.data ? `${plural(S.lfx.data.effects.length, "effet")} · ${S.lfx.data.layer.name}` : "Réglages des effets du calque sélectionné", on: S.sel.fx === "layer", onclick: () => { S.sel.fx = "layer"; render(); } }),
+      group("Copier / coller"),
       item({ t: "Copier les effets", s: S.fxSrc ? `${plural(S.fxSrc.effects.length, "effet")} de « ${S.fxSrc.name} »` : "Du calque sélectionné", action: true, endIcon: ICON.play, keep: true, onclick: copyEffects }),
       item({ t: "Coller les effets", s: S.fxSrc ? "Sur les calques sélectionnés" : "Copie d'abord des effets", on: S.sel.fx === "paste", onclick: () => { S.sel.fx = "paste"; render(); } })];
     if (!S.effects) { loadEffects(); return top.concat([h("div", { class: "empty" }, "Chargement des effets…")]); }
@@ -961,6 +963,7 @@ VIEWS.fx = {
   },
   main() {
     if (S.sel.fx === "paste") return pasteFxView();
+    if (S.sel.fx === "layer") return layerFxView();
     const e = S.effects && S.effects.find((x) => x.m === S.sel.fx);
     if (!e) return { title: "Effets", body: [h("div", { class: "empty" }, "Cherche un effet à gauche (ex : « gau blur »).\nEntrée applique le premier résultat, double-clic applique l'effet.")], primary: { label: "Appliquer", disabled: true } };
     const fav = isFavEffect(e.m) >= 0;
@@ -1012,6 +1015,110 @@ function pasteFxView() {
       src && src.keyed ? row(h("span", { class: "label" }, "Images clés"), seg([["layer", "Au début de chaque calque"], ["same", "Au même moment"]], tool("fxTiming"), (v) => setTool("fxTiming", v))) : null),
       h("div", { class: "hint" }, "1. Sélectionne le calque source > « Copier les effets ».  2. Sélectionne les autres calques (même dans une autre comp) > « Coller ». « Au début de chaque calque » : une animation qui démarre au début du clip source démarrera au début de chaque clip.")],
     primary: { label: targets > 0 ? `Coller sur ${plural(targets, "calque")}` : "Coller", disabled: !src || targets < 1, run: pasteEffects },
+  };
+}
+
+// ---------------------------------------------------------------- EFFETS DU CALQUE (remplace le panneau Effect Controls)
+S.lfx = { data: null, busy: false, open: {}, key: "" };
+function lfxRefresh(force) {
+  if (S.lfx.busy) return;
+  const ae = document.activeElement;
+  if (!force && ae && (ae.tagName === "INPUT" || ae.tagName === "SELECT" || ae.tagName === "TEXTAREA") && $("#mainBody").contains(ae)) return;
+  if (!force && lfxDragging) return;
+  S.lfx.busy = true;
+  call("fxList", {}).then((d) => { S.lfx.busy = false; S.lfx.data = d; S.lfx.key = lfxKey(); if (S.tab === "fx" && S.sel.fx === "layer") { renderMain(); renderSide(); } })
+    .catch((e) => { S.lfx.busy = false; S.lfx.data = null; if (S.tab === "fx" && S.sel.fx === "layer") renderMain(); });
+}
+const lfxKey = () => `${S.status.ln}|${Math.round((S.status.time || 0) * 1000)}`;
+let lfxDragging = false;
+const lfxTimers = {};
+function lfxSend(path, v, now) {
+  const id = path.join(".");
+  clearTimeout(lfxTimers[id]);
+  const go = () => call("fxSet", { layer: S.lfx.data.layer, path, v }).catch((e) => toast(e.message, true));
+  if (now) go(); else lfxTimers[id] = setTimeout(go, 90);
+}
+function lfxKeyCtl(p) {
+  if (!p.anim) return null;
+  const L = () => S.lfx.data.layer;
+  const nav = (dir) => h("button", { class: "kbtn nav", "data-tip": dir < 0 ? "Clé précédente" : "Clé suivante",
+    onclick: () => run(call("fxNav", { layer: L(), path: p.path, dir })).then((t) => { S.status.time = t; lfxRefresh(true); }).catch(() => {}) }, dir < 0 ? "‹" : "›");
+  const dia = h("button", { class: "kbtn dia" + (p.at ? " on" : p.keys ? " has" : ""), "data-tip": "Poser / supprimer une clé ici", html: DIAMOND,
+    onclick: () => run(call("fxKey", { layer: L(), path: p.path }), (m) => m === "add" ? "Clé posée" : "Clé supprimée").then(() => lfxRefresh(true)).catch(() => {}) });
+  return h("span", { class: "keyctl" }, nav(-1), dia, nav(1));
+}
+function lfxParam(p) {
+  const ind = { paddingLeft: (p.depth * 14) + "px" };
+  const name = h("span", { class: "label" + (p.expr ? " expr" : ""), style: ind, "data-tip": p.expr ? "Ce réglage a une expression" : null }, p.name);
+  if (p.kind === "group") return h("div", { class: "fxgroup", style: ind }, p.name);
+  if (p.kind === "num") {
+    const v = p.v, mag = Math.max(100, Math.abs(v) * 2);
+    const max = p.max !== undefined ? Math.min(p.max, mag) : mag;
+    const min = p.min !== undefined ? Math.max(p.min, -mag) : (v < 0 ? -mag : 0);
+    let cur = v;
+    const sl = slider({ label: p.expr ? p.name + " ƒ" : p.name, min, max: Math.max(max, min + 1), step: Math.abs(max - min) <= 10 ? 0.01 : Math.abs(max - min) <= 200 ? 0.1 : 1,
+      get: () => cur, set: (n) => { if (p.min !== undefined) n = Math.max(p.min, n); if (p.max !== undefined) n = Math.min(p.max, n); cur = n; lfxSend(p.path, n); }, extra: lfxKeyCtl(p) });
+    const r = sl.querySelector("input[type=range]");
+    r.addEventListener("pointerdown", () => { lfxDragging = true; });
+    r.addEventListener("pointerup", () => { lfxDragging = false; lfxSend(p.path, cur, true); });
+    if (p.depth) sl.style.paddingLeft = (p.depth * 14) + "px";
+    return sl;
+  }
+  if (p.kind === "check") return row(name, h("div", { class: "xy" }, sw(!!p.v, (on) => lfxSend(p.path, on ? 1 : 0, true)), lfxKeyCtl(p)));
+  if (p.kind === "menu" || p.kind === "layer") {
+    const sel = h("select", { class: "input sel" });
+    if (p.kind === "layer") sel.append(h("option", { value: 0 }, "Aucun"));
+    const n = p.kind === "layer" ? p.items.length : (p.max || 1);
+    for (let i = 1; i <= n; i++) sel.append(h("option", { value: i }, p.items && p.items[i - 1] !== undefined ? (p.kind === "layer" ? p.items[i - 1] : p.items[i - 1]) : `Option ${i}`));
+    sel.value = String(Math.round(p.v || 0));
+    sel.addEventListener("change", () => lfxSend(p.path, parseInt(sel.value, 10), true));
+    return row(name, h("div", { class: "xy" }, sel, lfxKeyCtl(p)));
+  }
+  if (p.kind === "color") {
+    const hex = rgbToHexJS(p.v), pick = h("input", { type: "color", value: hex.toLowerCase() });
+    const swc = h("span", { class: "swatch", style: { background: hex } }, pick);
+    pick.addEventListener("input", () => { swc.style.background = pick.value; const c = hexToRgb01(pick.value); lfxSend(p.path, [c[0], c[1], c[2], 1]); });
+    return row(name, h("div", { class: "xy" }, h("code", { class: "bez" }, hex), swc, lfxKeyCtl(p)));
+  }
+  if (p.kind === "vec") {
+    const vals = (p.v || []).slice();
+    const fields = vals.slice(0, Math.min(3, vals.length)).map((x, i) => {
+      const inp = h("input", { class: "num", value: fmt(x), spellcheck: "false" });
+      inp.addEventListener("change", () => { const n = parseNum(inp.value); if (n === null) return; vals[i] = n; lfxSend(p.path, vals.slice(), true); });
+      return [h("span", { class: "axis" }, "XYZ"[i]), inp];
+    });
+    return row(name, h("div", { class: "xy" }, fields, lfxKeyCtl(p)));
+  }
+  return row(name, h("span", { class: "hint" }, "réglage spécial : à modifier dans Effect Controls"));
+}
+function rgbToHexJS(c) { if (!c) return "#000000"; const p = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0"); return ("#" + p(c[0]) + p(c[1]) + p(c[2])).toUpperCase(); }
+function hexToRgb01(hx) { const v = parseInt(hx.replace("#", ""), 16); return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
+function layerFxView() {
+  const d = S.lfx.data;
+  if (!d && !S.lfx.busy) setTimeout(() => lfxRefresh(true), 0);
+  const op = (i, o, msg) => run(call("fxOp", { layer: d.layer, i, op: o }), msg).then(() => lfxRefresh(true)).catch(() => {});
+  const cards = !d ? [h("div", { class: "empty" }, S.status.sel ? "Lecture des effets…" : "Sélectionne un calque pour voir ses effets.")]
+    : !d.effects.length ? [h("div", { class: "empty" }, `« ${d.layer.name} » n'a aucun effet.\nCherche un effet dans la liste à gauche, puis Entrée pour l'ajouter.`)]
+    : d.effects.map((e) => {
+      const key = d.layer.name + "#" + e.i + e.name;
+      const open = S.lfx.open[key] !== undefined ? S.lfx.open[key] : e.params.length <= 30;
+      const headBtns = h("div", { class: "fxbtns" },
+        h("button", { class: "kbtn", "data-tip": "Monter", onclick: () => op(e.i, "up") }, "↑"),
+        h("button", { class: "kbtn", "data-tip": "Descendre", onclick: () => op(e.i, "down") }, "↓"),
+        h("button", { class: "kbtn", "data-tip": "Dupliquer", onclick: () => op(e.i, "dup", "Effet dupliqué") }, "⧉"),
+        h("button", { class: "kbtn danger", "data-tip": "Supprimer", onclick: () => op(e.i, "delete", `« ${e.name} » supprimé`) }, "✕"));
+      const head = h("div", { class: "fxhead" },
+        sw(!!e.on, () => op(e.i, "toggle")),
+        h("button", { class: "fxname", onclick: () => { S.lfx.open[key] = !open; renderMain(); } }, h("span", { class: "chev" + (open ? " open" : "") }, "›"), e.name),
+        headBtns);
+      return h("div", { class: "card fxcard" + (e.on ? "" : " off") }, head, open ? e.params.map(lfxParam) : null);
+    });
+  return {
+    title: d ? d.layer.name : "Effets du calque",
+    head: [h("button", { class: "pill", onclick: () => lfxRefresh(true), "data-tip": "Relire les effets du calque" }, "↻"),
+           d && d.effects.length ? h("button", { class: "pill", onclick: () => { d.effects.forEach((e) => { S.lfx.open[d.layer.name + "#" + e.i + e.name] = false; }); renderMain(); }, "data-tip": "Tout replier" }, lbl("Replier", "–")) : null],
+    body: cards.concat([h("div", { class: "hint" }, "Les réglages s'appliquent au calque sélectionné, au temps courant (une clé est posée si le réglage est déjà animé). ◆ pose / supprime une clé, ‹ › naviguent entre les clés. Les menus déroulants s'affichent en « Option 1, 2… » quand After Effects ne donne pas leurs noms.")]),
+    primary: null,
   };
 }
 
@@ -1948,7 +2055,7 @@ function pollNow() {
     const changed = JSON.stringify(st) !== JSON.stringify(S.status);
     S.status = st;
     $("#compName").textContent = st.comp || "Aucune comp";
-    if (changed && current) { live(); paintKeys(); followLayer(false); }
+    if (changed && current) { live(); paintKeys(); followLayer(false); if (S.tab === "fx" && S.sel.fx === "layer" && lfxKey() !== S.lfx.key) lfxRefresh(false); }
   }).catch(() => { pollBusy = false; setConn(false); });
 }
 

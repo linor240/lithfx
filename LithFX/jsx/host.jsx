@@ -237,14 +237,16 @@
     };
 
     // ------------------------------------------------------------------ effets
+    // La liste est demandée UNE seule fois à After Effects (app.effects est reconstruite à chaque accès),
+    // et renvoyée sous forme de texte compact (bien plus rapide à transmettre qu'une liste d'objets).
     API.effects = function () {
-        var out = [];
-        for (var i = 0; i < app.effects.length; i++) {
-            var e = app.effects[i];
-            if (!e.category || e.category === "") continue;
-            out.push({ n: e.displayName, m: e.matchName, c: e.category });
+        var all = app.effects, n = all.length, lines = [];
+        for (var i = 0; i < n; i++) {
+            var e = all[i], cat = e.category;
+            if (!cat) continue;
+            lines.push(e.displayName + "\t" + e.matchName + "\t" + cat);
         }
-        return out;
+        return { v: app.version, list: lines.join("\n") };
     };
     API.applyEffect = function (a) {
         var c = comp(), layers = selection(c);

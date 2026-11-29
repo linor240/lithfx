@@ -1,13 +1,13 @@
 {
-  "version": "3.9",
+  "version": "4.0",
   "notes": [
-    "Effets > « Effets du calque » : les réglages des effets du calque sélectionné directement dans LithFX (remplace le panneau Effect Controls)",
-    "Curseurs, cases, menus, couleurs, points, choix de calque ; activer / désactiver, monter, descendre, dupliquer, supprimer",
-    "Images clés ‹ ◆ › sur chaque réglage ; mise à jour quand tu changes de calque ou de temps"
+    "L'onglet Effets s'ouvre instantanément : la liste des effets est mémorisée (plus d'attente de 20-30 s)",
+    "Chargement de la liste beaucoup plus rapide, fait au démarrage seulement la 1re fois ou quand After Effects change de version",
+    "Bouton « Actualiser la liste » après l'installation de nouveaux plugins",
+    "Nouveau site : linor240.github.io/lithfx"
   ],
   "restart": false,
   "files": [
-    "css/style.css",
     "js/main.js",
     "jsx/host.jsx"
   ]

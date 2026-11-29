@@ -5,6 +5,8 @@ recherche d'effets, styles et **animations de texte**, **courbes de vitesse**, p
 calque d'effets ou nul calé sur la durée d'un calque, **enchaînement de clips**, **shake**,
 et **analyse musicale** (BPM, temps forts, drops) avec placement automatique des clips sur le rythme.
 
+🌐 **Site : https://linor240.github.io/lithfx**
+
 ## ⬇️ Télécharger
 
 **[Télécharger LithFX (ZIP)](https://github.com/linor240/lithfx/releases/latest/download/LithFX.zip)**

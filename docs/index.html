@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LithFX — tout ton edit dans un seul panneau After Effects</title>
+<meta name="description" content="LithFX regroupe dans un seul panneau After Effects les outils d'un edit : drops et BPM de la musique, animations de texte, courbes, effets, shake, intro texte, presets. Gratuit, Windows et Mac.">
+<meta property="og:title" content="LithFX — tout ton edit dans un seul panneau">
+<meta property="og:description" content="Drops et BPM, animations de texte, courbes, effets, shake, intro texte… dans un seul panneau After Effects.">
+<meta property="og:image" content="https://linor240.github.io/lithfx/img/musique.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='.3' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23ff3ea5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='6' y='6' width='12' height='12' rx='2.5' transform='rotate(45 12 12)' fill='url(%23g)'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+  :root {
+    --bg: #0d0d0f; --panel: #141417; --card: #17171a; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.11);
+    --text: #f4f4f5; --text-2: #a1a1aa; --text-3: #6b6b74; --accent: #ff3ea5; --accent-2: #8b7bff;
+    --neon: 0 0 6px rgba(255,62,165,.9), 0 0 18px rgba(255,62,165,.55);
+    --r: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", "Segoe UI", -apple-system, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  img { max-width: 100%; height: auto; display: block; }
+  .wrap { width: min(1160px, calc(100% - 32px)); margin: 0 auto; }
+
+  /* lumière de fond */
+  .glow { position: fixed; inset: -20% -10% auto -10%; height: 900px; z-index: -1; pointer-events: none; filter: blur(60px); opacity: .9;
+    background: radial-gradient(30% 40% at 70% 30%, rgba(255,62,165,.22), transparent 70%), radial-gradient(30% 40% at 20% 20%, rgba(139,123,255,.16), transparent 70%); }
+
+  /* barre du haut */
+  header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+    background: rgba(13,13,15,.65); border-bottom: 1px solid var(--line); }
+  .nav { display: flex; align-items: center; gap: 24px; height: 64px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+  .crystal { width: 12px; height: 12px; transform: rotate(45deg); border-radius: 2.5px; background: linear-gradient(135deg, #fff 30%, var(--accent)); box-shadow: 0 0 12px rgba(255,62,165,.6); }
+  .nav nav { display: flex; gap: 22px; margin-left: auto; color: var(--text-2); font-size: 14.5px; }
+  .nav nav a:hover { color: var(--text); }
+
+  /* boutons : pastille sombre + néon (comme dans le panneau) */
+  .btn { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 0 34px 0 24px; border-radius: 16px; font-weight: 600; font-size: 15.5px; cursor: pointer; border: 0; color: #fff;
+    background: linear-gradient(90deg, #2c2c31 0%, #29292e 50%, rgba(255,62,165,.34) 100%);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.11), inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.45); transition: transform .15s, background .2s; }
+  .btn::after { content: ""; position: absolute; right: 7px; top: 24%; bottom: 24%; width: 4px; border-radius: 4px; background: var(--accent); box-shadow: var(--neon); }
+  .btn:hover { transform: translateY(-1px); background: linear-gradient(90deg, #333339 0%, #2f2f35 50%, rgba(255,62,165,.46) 100%); }
+  .btn.ghost { background: transparent; padding: 0 22px; }
+  .btn.ghost::after { display: none; }
+  .btn.small { height: 40px; font-size: 14px; border-radius: 12px; padding: 0 28px 0 18px; }
+  .btn svg { flex-shrink: 0; }
+
+  /* accroche */
+  .hero { padding: 84px 0 40px; text-align: center; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--text-2); background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: var(--neon); }
+  h1 { font-size: clamp(38px, 6.4vw, 76px); line-height: 1.02; letter-spacing: -.045em; font-weight: 800; margin: 22px auto 18px; max-width: 900px; }
+  h1 .grad { background: linear-gradient(90deg, #fff 0%, #ffd1ea 40%, var(--accent) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: clamp(16px, 2vw, 19px); color: var(--text-2); max-width: 680px; margin: 0 auto 34px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .meta { margin-top: 16px; font-size: 13px; color: var(--text-3); }
+  .shot { margin: 56px auto 0; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2), 0 40px 120px rgba(0,0,0,.7), 0 0 80px rgba(255,62,165,.12); max-width: 1100px; }
+
+  /* sections */
+  section { padding: 90px 0; }
+  .kicker { font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+  h2 { font-size: clamp(28px, 4vw, 44px); letter-spacing: -.035em; line-height: 1.1; margin: 10px 0 14px; font-weight: 750; }
+  .sub { color: var(--text-2); max-width: 640px; font-size: 16.5px; }
+
+  /* problème → solution */
+  .before { display: grid; grid-template-columns: 1fr auto 1fr; gap: 22px; align-items: center; margin-top: 40px; }
+  .box { border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); padding: 26px; }
+  .box h3 { margin: 0 0 12px; font-size: 16px; }
+  .box ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14.5px; }
+  .box li { margin: 4px 0; }
+  .box.lith { background: linear-gradient(140deg, #1d1d22, #17171a 60%, rgba(255,62,165,.10)); box-shadow: inset 0 0 0 1px rgba(255,62,165,.25), 0 0 40px rgba(255,62,165,.08); }
+  .arrow { font-size: 28px; color: var(--accent); text-shadow: var(--neon); }
+
+  /* grille des fonctions */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 42px; }
+  .feat { position: relative; border-radius: var(--r); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); padding: 24px; transition: transform .2s, box-shadow .2s; overflow: hidden; }
+  .feat:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--line-2), 0 18px 40px rgba(0,0,0,.4); }
+  .feat:hover::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--accent); box-shadow: var(--neon); }
+  .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #24242a; box-shadow: inset 0 0 0 1px var(--line-2); margin-bottom: 16px; color: #fff; }
+  .feat h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -.01em; }
+  .feat p { margin: 0; color: var(--text-2); font-size: 14.5px; }
+  .tag { position: absolute; top: 20px; right: 20px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; color: #ffd1ea; background: rgba(255,62,165,.14); box-shadow: inset 0 0 0 1px rgba(255,62,165,.3); }
+
+  /* vitrines */
+  .show { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; padding: 50px 0; }
+  .show.rev { grid-template-columns: 1.25fr 1fr; }
+  .show.rev .txt { order: 2; }
+  .show .img { border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2), 0 30px 80px rgba(0,0,0,.6); }
+  .show ul { list-style: none; padding: 0; margin: 20px 0 0; }
+  .show li { position: relative; padding-left: 24px; margin: 10px 0; color: var(--text-2); }
+  .show li::before { content: ""; position: absolute; left: 4px; top: 9px; width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1.5px; background: linear-gradient(135deg, #fff, var(--accent)); }
+  .show li b { color: var(--text); font-weight: 600; }
+
+  /* deux apparences */
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 36px; }
+  .looks figure { margin: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2); background: var(--card); }
+  .looks figcaption { padding: 14px 18px; font-size: 14px; color: var(--text-2); }
+  .looks figcaption b { color: var(--text); }
+
+  /* installation */
+  .install { border-radius: 26px; padding: 44px; background: linear-gradient(150deg, #19191d, #141417 60%, rgba(255,62,165,.08)); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .os { display: inline-flex; padding: 4px; border-radius: 14px; background: #101012; box-shadow: inset 0 0 0 1px var(--line); margin: 22px 0 26px; }
+  .os button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-weight: 600; font-size: 14.5px; padding: 9px 20px; border-radius: 10px; cursor: pointer; }
+  .os button.on { background: #2c2c31; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09), 0 4px 12px rgba(0,0,0,.4); }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .step { border-radius: 16px; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px var(--line); padding: 22px; }
+  .step .n { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; font-size: 14px; margin-bottom: 14px;
+    background: linear-gradient(135deg, #2c2c31, rgba(255,62,165,.5)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .step h4 { margin: 0 0 6px; font-size: 15.5px; }
+  .step p { margin: 0; color: var(--text-2); font-size: 14px; }
+  code { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: .9em; background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 6px; color: #ffd1ea; }
+  .note { margin-top: 22px; font-size: 13.5px; color: var(--text-3); }
+  [data-os="mac"] .win, [data-os="win"] .mac { display: none; }
+
+  /* FAQ */
+  .faq { max-width: 820px; margin-top: 30px; }
+  details { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  summary { cursor: pointer; font-weight: 600; font-size: 16px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--text-3); font-weight: 400; font-size: 22px; line-height: 1; transition: transform .2s; }
+  details[open] summary::after { transform: rotate(45deg); color: var(--accent); }
+  details p { color: var(--text-2); margin: 12px 0 0; font-size: 15px; }
+
+  footer { padding: 50px 0 60px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }
+
+  /* apparition au défilement */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .show, .show.rev { grid-template-columns: 1fr; gap: 26px; }
+    .show.rev .txt { order: 0; }
+    .steps { grid-template-columns: 1fr; }
+    .before { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); justify-self: center; }
+    .nav nav { display: none; }
+  }
+  @media (max-width: 600px) {
+    .grid, .looks { grid-template-columns: 1fr; }
+    .install { padding: 26px 20px; }
+    section { padding: 64px 0; }
+    .hero { padding-top: 56px; }
+    .btn { height: 46px; }
+  }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#"><span class="crystal"></span>LithFX</a>
+    <nav>
+      <a href="#fonctions">Fonctions</a>
+      <a href="#musique">Musique</a>
+      <a href="#installer">Installer</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn small dl" href="https://github.com/linor240/lithfx/releases/latest/download/LithFX.zip">Télécharger</a>
+  </div>
+</header>
+
+<main>
+  <!-- ACCROCHE -->
+  <div class="hero wrap">
+    <span class="pill"><span class="dot"></span>Panneau gratuit pour After Effects · <span class="ver">dernière version</span></span>
+    <h1>Tout ton edit,<br><span class="grad">dans un seul panneau.</span></h1>
+    <p class="lead">LithFX trouve les drops de ta musique, anime tes textes, applique tes courbes, règle tes effets et pose tes clips sur le beat, sans jongler entre dix fenêtres.</p>
+    <div class="cta">
+      <a class="btn dl" href="https://github.com/linor240/lithfx/releases/latest/download/LithFX.zip">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>
+        Télécharger LithFX
+      </a>
+      <a class="btn ghost" href="#fonctions">Voir ce qu'il fait</a>
+    </div>
+    <p class="meta">Windows et Mac · After Effects 2021 et plus récent · Mises à jour en un clic</p>
+    <div class="shot reveal"><img src="img/musique.jpg" alt="LithFX : analyse de la musique, avec les drops et les temps forts sur la forme d'onde" width="2480" height="1520" fetchpriority="high"></div>
+  </div>
+
+  <!-- AVANT / APRÈS -->
+  <section>
+    <div class="wrap">
+      <div class="kicker reveal">Le problème</div>
+      <h2 class="reveal">Un edit, c'est vite dix panneaux ouverts.</h2>
+      <p class="sub reveal">Effect Controls, Effects &amp; Presets, Character, Properties, un plugin de courbes, des scripts… et tu passes plus de temps à chercher qu'à monter.</p>
+      <div class="before">
+        <div class="box reveal">
+          <h3>Avant</h3>
+          <ul>
+            <li>Chercher les drops à l'oreille, poser les marqueurs à la main</li>
+            <li>Ouvrir 5 à 10 panneaux pour une seule intro</li>
+            <li>Refaire la même recette (copie, cache, précomp, presets) à chaque projet</li>
+            <li>Un plugin de plus pour les courbes</li>
+          </ul>
+        </div>
+        <div class="arrow reveal">→</div>
+        <div class="box lith reveal">
+          <h3>Avec LithFX</h3>
+          <ul>
+            <li>Drops, BPM et temps forts détectés automatiquement</li>
+            <li>Effets, texte, courbes et propriétés au même endroit</li>
+            <li>Ta recette d'intro en un clic</li>
+            <li>Un seul panneau, qui s'adapte à la place que tu lui donnes</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FONCTIONS -->
+  <section id="fonctions">
+    <div class="wrap">
+      <div class="kicker reveal">Fonctions</div>
+      <h2 class="reveal">Tout ce qu'il faut pour un edit.</h2>
+      <p class="sub reveal">Sept onglets, pensés pour les montages musicaux type Valorant, mais utiles pour n'importe quel projet.</p>
+      <div class="grid">
+        <div class="feat reveal"><span class="tag">Exclusif</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></div>
+          <h3>Musique</h3><p>BPM, temps, mesures, temps forts et drops détectés automatiquement. Marqueurs posés en un clic, et clips calés dessus.</p></div>
+        <div class="feat reveal"><div class="ic"><b style="font-size:15px">Aa</b></div>
+          <h3>Texte animé</h3><p>12 animations d'entrée et de sortie (fondu aléatoire, pop, zoom, machine à écrire…) avec aperçu animé, plus un éditeur de style complet.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20C11 20 9 4 20 4"/></svg></div>
+          <h3>Graphes</h3><p>Éditeur de courbes de vitesse, 12 courbes prêtes, tes courbes enregistrées. Appliquées en un clic sur tes images clés.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/></svg></div>
+          <h3>Effets</h3><p>Recherche instantanée, favoris, réglages des effets du calque directement dans le panneau, copier-coller d'effets entre clips.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+          <h3>Propriétés et images clés</h3><p>Position, échelle, rotation, opacité, ancrage centré… et des clés ‹ ◆ › posées sans ouvrir la timeline.</p></div>
+        <div class="feat reveal"><span class="tag">Edit</span><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M7 12h11M10 17h10"/></svg></div>
+          <h3>Outils</h3><p>Shake avec dézoom, intro texte automatique, calque d'effets ou nul calé sur le clip, enchaînement de clips.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/></svg></div>
+          <h3>Presets</h3><p>Tes .ffx, effets favoris, styles et animations de texte, courbes : tout au même endroit, exportable pour tes amis.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg></div>
+          <h3>Mises à jour en un clic</h3><p>Le bouton Recharger installe la dernière version tout seul. Tes presets restent intacts.</p></div>
+        <div class="feat reveal"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></div>
+          <h3>Deux apparences</h3><p>Classique, ou Lith : sombre, épurée, néon, en version opaque ou verre dépoli. Le panneau s'adapte à toutes les tailles.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VITRINES -->
+  <section id="musique" style="padding-top:20px">
+    <div class="wrap">
+      <div class="show">
+        <div class="txt reveal">
+          <div class="kicker">Musique</div>
+          <h2>Les drops, trouvés pour toi.</h2>
+          <p class="sub">Importe ton MP3, clique sur Analyser. LithFX lit la musique et repère tout ce qui compte pour monter sur le rythme.</p>
+          <ul>
+            <li><b>BPM, temps et mesures</b>, recalés sur les vrais kicks</li>
+            <li><b>Drops</b> à 1 ou 2 images près, et <b>temps forts</b> réglables</li>
+            <li><b>Forme d'onde cliquable</b> : un clic place l'indicateur de temps</li>
+            <li><b>Placer les clips</b> : un clip par marqueur, coupé au suivant</li>
+          </ul>
+        </div>
+        <div class="img reveal"><img src="img/musique.jpg" alt="Onglet Musique" loading="lazy" width="2480" height="1520"></div>
+      </div>
+      <div class="show rev">
+        <div class="txt reveal">
+          <div class="kicker">Texte</div>
+          <h2>Des textes qui claquent, sans keyframer.</h2>
+          <p class="sub">Choisis une animation, règle la durée, l'ordre et l'intensité, regarde l'aperçu, applique.</p>
+          <ul>
+            <li><b>12 animations</b> : fondu aléatoire, pop, zoom, rebond, élastique…</li>
+            <li><b>Par lettre, mot ou ligne</b>, en entrée ou en sortie</li>
+            <li><b>Modifiable ensuite</b> dans la timeline : c'est un vrai animateur de texte</li>
+          </ul>
+        </div>
+        <div class="img reveal"><img src="img/texte.jpg" alt="Onglet Texte : animation Fondu aléatoire" loading="lazy" width="2480" height="1520"></div>
+      </div>
+      <div class="show">
+        <div class="txt reveal">
+          <div class="kicker">Effets</div>
+          <h2>Effect Controls, intégré.</h2>
+          <p class="sub">Les effets du calque sélectionné et leurs réglages, directement dans LithFX : un panneau de moins à garder ouvert.</p>
+          <ul>
+            <li><b>Curseurs, couleurs, cases, menus</b> modifiables en direct</li>
+            <li><b>Images clés</b> sur chaque réglage, activer, réordonner, dupliquer</li>
+            <li><b>Copier-coller</b> tous les effets d'un clip vers les autres</li>
+          </ul>
+        </div>
+        <div class="img reveal"><img src="img/effets.jpg" alt="Effets du calque" loading="lazy" width="2480" height="1520"></div>
+      </div>
+      <div class="show rev">
+        <div class="txt reveal">
+          <div class="kicker">Outils</div>
+          <h2>Ta recette d'intro, en un clic.</h2>
+          <p class="sub">Copie du clip dans le texte, cache, ton 1er preset, précomposition, ton 2e preset : LithFX enchaîne tout pour toi.</p>
+          <ul>
+            <li><b>Intro texte</b> avec tes propres presets .ffx</li>
+            <li><b>Shake</b> fluide avec dézoom, qui s'éteint en 10 à 15 images</li>
+            <li><b>Calque d'effets ou nul</b> calé sur la durée du clip</li>
+          </ul>
+        </div>
+        <div class="img reveal"><img src="img/outils.jpg" alt="Outil Intro texte" loading="lazy" width="2480" height="1520"></div>
+      </div>
+      <div class="show">
+        <div class="txt reveal">
+          <div class="kicker">Graphes</div>
+          <h2>Tes courbes, sans plugin en plus.</h2>
+          <p class="sub">Tire les poignées, regarde la bille, applique sur tes clés. Garde tes courbes préférées sous la main.</p>
+          <ul>
+            <li><b>12 courbes prêtes</b> : Easy Ease, Expo, Back, Snap…</li>
+            <li><b>Lire les clés</b> pour récupérer une courbe existante</li>
+          </ul>
+        </div>
+        <div class="img reveal"><img src="img/graphes.jpg" alt="Onglet Graphes" loading="lazy" width="2480" height="1520"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- APPARENCES -->
+  <section style="padding-top:20px">
+    <div class="wrap">
+      <div class="kicker reveal">Apparence</div>
+      <h2 class="reveal">Choisis ton style.</h2>
+      <div class="looks">
+        <figure class="reveal"><img src="img/shake.jpg" alt="Apparence Lith" loading="lazy" width="2480" height="1520"><figcaption><b>Lith</b> : sombre, épurée, néon. En opaque ou en verre dépoli.</figcaption></figure>
+        <figure class="reveal"><img src="img/classique.jpg" alt="Apparence Classique" loading="lazy" width="2480" height="1520"><figcaption><b>Classique</b> : douce et arrondie.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALLATION -->
+  <section id="installer">
+    <div class="wrap">
+      <div class="install reveal" data-os="win">
+        <div class="kicker">Installation</div>
+        <h2>Prêt en 2 minutes.</h2>
+        <div class="os" role="tablist">
+          <button class="on" data-set="win" role="tab">Windows</button>
+          <button data-set="mac" role="tab">Mac</button>
+        </div>
+        <div class="steps">
+          <div class="step"><div class="n">1</div><h4>Télécharge</h4><p>Récupère <b>LithFX.zip</b> et <span class="win">fais clic droit &gt; <i>Extraire tout</i></span><span class="mac">double-clique dessus pour le décompresser</span>.</p></div>
+          <div class="step"><div class="n">2</div><h4>Installe</h4>
+            <p class="win">Double-clique sur <code>Installer LithFX.bat</code>. Si Windows affiche « Windows a protégé votre ordinateur » : <i>Informations complémentaires</i> &gt; <i>Exécuter quand même</i>.</p>
+            <p class="mac">Double-clique sur <code>Installer LithFX (Mac).command</code>. Si macOS bloque : <i>Réglages Système &gt; Confidentialité et sécurité</i> &gt; <i>Ouvrir quand même</i>.</p></div>
+          <div class="step"><div class="n">3</div><h4>Lance</h4><p>Relance After Effects, puis <b>Fenêtre &gt; Extensions &gt; LithFX</b>. Au premier lancement, LithFX vérifie l'installation et corrige ce qu'il faut en un clic.</p></div>
+        </div>
+        <div class="cta" style="justify-content:flex-start;margin-top:28px">
+          <a class="btn dl" href="https://github.com/linor240/lithfx/releases/latest/download/LithFX.zip">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>
+            Télécharger LithFX</a>
+        </div>
+        <p class="note">Ensuite, plus besoin de revenir ici : le bouton <b>Recharger</b> du panneau installe chaque nouvelle version tout seul.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" style="padding-top:20px">
+    <div class="wrap">
+      <div class="kicker reveal">FAQ</div>
+      <h2 class="reveal">Questions fréquentes</h2>
+      <div class="faq">
+        <details class="reveal"><summary>C'est gratuit ?</summary><p>Oui, entièrement. Le code est public sur GitHub.</p></details>
+        <details class="reveal"><summary>Quelles versions d'After Effects ?</summary><p>After Effects 2021 et plus récent, sur Windows et Mac. Certaines options (comme la liste des polices) demandent AE 2024 ou plus récent.</p></details>
+        <details class="reveal"><summary>Pourquoi Windows ou macOS affichent un avertissement ?</summary><p>LithFX n'est pas signé par un éditeur commercial, donc le système demande une confirmation. L'installateur se contente de copier le panneau dans le dossier des extensions d'After Effects et d'autoriser les extensions maison (le « mode développeur » d'Adobe). Il ne demande aucun droit administrateur.</p></details>
+        <details class="reveal"><summary>Mes presets ne s'enregistrent pas</summary><p>Dans After Effects, coche <i>Préférences &gt; Scripts et expressions &gt; Autoriser les scripts à écrire des fichiers et à accéder au réseau</i>. Au premier lancement, LithFX te propose de le faire pour toi avec le bouton « Activer pour moi ».</p></details>
+        <details class="reveal"><summary>Comment mettre à jour ?</summary><p>Clique sur le bouton Recharger (la flèche ronde en haut à droite du panneau). Un point coloré apparaît dessus quand une nouvelle version est disponible.</p></details>
+        <details class="reveal"><summary>La détection des drops se trompe sur ma musique</summary><p>Joue avec le curseur de sensibilité. Les drops portés par des basses (phonk, EDM, trap) sont les mieux détectés. Sur un morceau à tempo variable ou très « half-time », le BPM peut sortir au double ou à la moitié.</p></details>
+        <details class="reveal"><summary>Comment désinstaller ?</summary><p>Supprime le dossier <code>LithFX</code> dans <code>%APPDATA%\Adobe\CEP\extensions</code> (Windows) ou <code>~/Library/Application Support/Adobe/CEP/extensions</code> (Mac), puis relance After Effects.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="logo" style="font-size:15px"><span class="crystal"></span>LithFX <span class="ver" style="color:var(--text-3);font-weight:500;margin-left:6px"></span></span>
+    <span>Fait pour la communauté edit · <a href="https://github.com/linor240/lithfx" style="color:var(--text-2)">GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+  // Windows / Mac : onglet choisi selon l'ordinateur du visiteur
+  (function () {
+    var box = document.querySelector(".install"), btns = box.querySelectorAll(".os button");
+    function pick(os) { box.setAttribute("data-os", os); btns.forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-set") === os); }); }
+    btns.forEach(function (b) { b.addEventListener("click", function () { pick(b.getAttribute("data-set")); }); });
+    if (/Mac/i.test(navigator.platform || navigator.userAgent)) pick("mac");
+  })();
+  // dernière version publiée (affichée dans l'accroche et le pied de page)
+  fetch("https://api.github.com/repos/linor240/lithfx/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (!j || !j.tag_name) return;
+    var v = j.tag_name.replace(/^v/, "");
+    document.querySelectorAll(".ver").forEach(function (el) { el.textContent = "version " + v; });
+  }).catch(function () { });
+  // apparition douce au défilement
+  (function () {
+    var els = document.querySelectorAll(".reveal");
+    if (!("IntersectionObserver" in window)) { els.forEach(function (e) { e.classList.add("in"); }); return; }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    els.forEach(function (e) { io.observe(e); });
+  })();
+</script>
+</body>
+</html>

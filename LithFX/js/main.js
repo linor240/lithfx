@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "3.9";
+const VERSION = "4.0";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -945,10 +945,11 @@ VIEWS.fx = {
   list() {
     const top = S.q.fx ? [] : [group("Calque"),
       item({ t: "Effets du calque", s: S.lfx.data ? `${plural(S.lfx.data.effects.length, "effet")} · ${S.lfx.data.layer.name}` : "Réglages des effets du calque sélectionné", on: S.sel.fx === "layer", onclick: () => { S.sel.fx = "layer"; render(); } }),
+      item({ t: S._loadingFx ? "Actualisation…" : "Actualiser la liste", s: S.effects ? `${S.effects.length} effets mémorisés` : "Liste des effets installés", action: true, endIcon: ICON.reload, keep: true, onclick: () => loadEffects(true) }),
       group("Copier / coller"),
       item({ t: "Copier les effets", s: S.fxSrc ? `${plural(S.fxSrc.effects.length, "effet")} de « ${S.fxSrc.name} »` : "Du calque sélectionné", action: true, endIcon: ICON.play, keep: true, onclick: copyEffects }),
       item({ t: "Coller les effets", s: S.fxSrc ? "Sur les calques sélectionnés" : "Copie d'abord des effets", on: S.sel.fx === "paste", onclick: () => { S.sel.fx = "paste"; render(); } })];
-    if (!S.effects) { loadEffects(); return top.concat([h("div", { class: "empty" }, "Chargement des effets…")]); }
+    if (!S.effects) { loadEffects(); return top.concat([h("div", { class: "empty" }, "Chargement de la liste des effets…\nAfter Effects peut se figer quelques secondes, une seule fois : la liste est ensuite mémorisée.")]); }
     const list = filteredEffects();
     if (!list.length) return top.concat([h("div", { class: "empty" }, "Aucun effet trouvé.")]);
     const out = top;
@@ -977,10 +978,33 @@ VIEWS.fx = {
     };
   },
 };
-function loadEffects() {
-  if (S._loadingFx) return; S._loadingFx = true;
-  call("effects").then((list) => { S.effects = list.sort((a, b) => a.n.localeCompare(b.n)); S._loadingFx = false; render(); })
-    .catch((e) => { S._loadingFx = false; toast(e.message, true); });
+// Liste des effets : mémorisée (ouverture instantanée), rechargée seulement au 1er lancement,
+// quand la version d'After Effects change, ou à la demande (« Actualiser la liste »).
+const FX_CACHE = "lithfx.effects";
+function fxCacheRead() {
+  try { const c = JSON.parse(localStorage.getItem(FX_CACHE) || "null"); return c && c.list ? c : null; } catch (e) { return null; }
+}
+function parseFxList(txt) {
+  return (txt || "").split("\n").filter(Boolean).map((l) => { const [n, m, c] = l.split("\t"); return { n, m, c }; }).sort((a, b) => a.n.localeCompare(b.n));
+}
+function loadEffects(force) {
+  if (S._loadingFx) return;
+  if (!force && !S.effects) { const c = fxCacheRead(); if (c) { S.effects = parseFxList(c.list); S.fxCacheV = c.v; return; } }
+  S._loadingFx = true;
+  if (S.tab === "fx") renderSide();
+  const t0 = performance.now();
+  call("effects").then((r) => {
+    S.effects = parseFxList(r.list); S.fxCacheV = r.v; S._loadingFx = false;
+    try { localStorage.setItem(FX_CACHE, JSON.stringify({ v: r.v, list: r.list, at: Date.now() })); } catch (e) { }
+    if (S.tab === "fx") render();
+    if (force) toast(`${S.effects.length} effets chargés en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  }).catch((e) => { S._loadingFx = false; toast(e.message, true); });
+}
+// au démarrage : liste mémorisée tout de suite ; rechargement en fond si besoin (1re fois / nouvelle version d'AE)
+function preloadEffects(aeVersion) {
+  const c = fxCacheRead();
+  if (c) { S.effects = parseFxList(c.list); S.fxCacheV = c.v; }
+  if (!c || (aeVersion && c.v !== aeVersion)) setTimeout(() => loadEffects(true), 1500);
 }
 function applyEffect(e) { run(call("applyEffect", { match: e.m, name: e.n }), (n) => `${e.n} → ${plural(n, "calque")}`).catch(() => {}); }
 
@@ -2103,6 +2127,7 @@ async function init() {
   setInterval(() => { if (hovered || document.hasFocus()) pollNow(); }, 1000);
   afterUpdateNotice();
   await checkSetup();
+  preloadEffects(S.setup && S.setup.ae);
   let seen = false; try { seen = !!localStorage.getItem("lithfx.onboarded"); } catch (e) { }
   if (!set().onboarded && !seen) showOnboarding(0);
   silentCheck();

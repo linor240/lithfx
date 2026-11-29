@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.1";
+const VERSION = "4.2";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -85,7 +85,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1760,16 +1760,93 @@ function musPlaceView() {
       (r) => `${plural(r.placed, "clip")} placé${r.placed > 1 ? "s" : ""} sur les marqueurs` + (r.clips > r.markers ? ` (${r.clips - r.markers} sans marqueur)` : "")).catch(() => {}) },
   };
 }
+// ============================================================ MUSIQUE : bibliothèque de sons (dossier → comp en un clic)
+S.snd = { folder: "", files: null, sel: "", seen: 0, busy: false, err: "" };
+let sndAudio = null, sndPlaying = "";
+function sndAgo(t) {
+  const d = (Date.now() - t) / 1000;
+  if (d < 60) return "à l'instant"; if (d < 3600) return `il y a ${Math.round(d / 60)} min`;
+  if (d < 86400) return `il y a ${Math.round(d / 3600)} h`; if (d < 86400 * 30) return `il y a ${Math.round(d / 86400)} j`;
+  return new Date(t).toLocaleDateString("fr-FR");
+}
+function sndLoad(quiet) {
+  return call("listSounds", { folder: tool("sndFolder") }).then((r) => {
+    const before = S.snd.files ? S.snd.files.map((f) => f.path + f.t).join("|") : null, after = r.files.map((f) => f.path + f.t).join("|");
+    if (!S.snd.seen) S.snd.seen = r.files.length ? r.files[0].t : Date.now();
+    const prevTop = S.snd.files && S.snd.files.length ? S.snd.files[0].t : 0;
+    if (S.snd.files && r.files.length && r.files[0].t > prevTop) S.snd.sel = r.files[0].path; // nouveau téléchargement → sélectionné
+    S.snd.folder = r.folder; S.snd.files = r.files; S.snd.err = "";
+    if (!S.snd.sel && r.files.length) S.snd.sel = r.files[0].path;
+    if (before !== after && S.tab === "music" && S.sel.music === "lib" && !editingInPanel()) renderMain();
+  }).catch((e) => { S.snd.err = e.message; S.snd.files = S.snd.files || []; if (!quiet) renderMain(); });
+}
+function sndPlay(f) {
+  try {
+    if (sndAudio) { sndAudio.pause(); sndAudio = null; }
+    if (sndPlaying === f.path) { sndPlaying = ""; renderMain(); return; }
+    const clean = f.path.replace(/\\/g, "/").replace(/^\/+/, "");
+    sndAudio = new Audio("file:///" + clean.split("/").map((p, i) => (i === 0 && /^[A-Za-z]:$/.test(p)) ? p : encodeURIComponent(p)).join("/"));
+    sndAudio.volume = 0.8; sndAudio.onended = () => { sndPlaying = ""; renderMain(); };
+    sndAudio.play().catch(() => toast("Écoute impossible pour ce fichier", true));
+    sndPlaying = f.path; renderMain();
+  } catch (e) { toast("Écoute impossible pour ce fichier", true); }
+}
+async function sndImport(path) {
+  const f = (S.snd.files || []).find((x) => x.path === path);
+  if (!f) return;
+  if (sndAudio) { sndAudio.pause(); sndAudio = null; sndPlaying = ""; }
+  S.snd.busy = true; renderMain();
+  try {
+    const r = await call("importSound", { path, atCTI: !!tool("sndAtCTI") });
+    S.snd.busy = false; S.snd.seen = Math.max(S.snd.seen, f.t);
+    toast(`${r.name} ajouté à la comp`);
+    pollNow();
+    if (tool("sndAnalyze")) { S.sel.music = "analyze"; S.mus = null; render(); await runAnalysis(); } else renderMain();
+  } catch (e) { S.snd.busy = false; renderMain(); toast(e.message, true); }
+}
+function musLibView() {
+  if (S.snd.files === null) { sndLoad(); }
+  const files = S.snd.files || [], selF = files.find((x) => x.path === S.snd.sel);
+  const folderName = S.snd.folder ? S.snd.folder.split(/[\\/]/).filter(Boolean).pop() : "…";
+  const list = h("div", { class: "sndlist" });
+  if (S.snd.err) list.append(h("div", { class: "empty" }, S.snd.err));
+  else if (S.snd.files && !files.length) list.append(h("div", { class: "empty" }, `Aucun son (MP3, WAV, M4A…) dans « ${folderName} ».`));
+  files.forEach((f) => {
+    const isNew = f.t > S.snd.seen, playing = sndPlaying === f.path;
+    const el = h("div", { class: "snd" + (f.path === S.snd.sel ? " on" : ""), title: f.path,
+      onclick: () => { S.snd.sel = f.path; renderMain(); }, ondblclick: () => sndImport(f.path) },
+      h("button", { class: "sndplay" + (playing ? " on" : ""), "data-tip": playing ? "Arrêter" : "Écouter", onclick: (e) => { e.stopPropagation(); sndPlay(f); } }, playing ? "■" : "▶"),
+      h("div", { class: "sndtxt" }, h("div", { class: "t" }, f.name.replace(/\.[^.]+$/, "")),
+        h("div", { class: "s" }, (isNew ? "Nouveau · " : "") + sndAgo(f.t) + " · " + f.name.split(".").pop().toUpperCase() + " · " + (f.size / 1048576).toFixed(1) + " Mo")),
+      isNew ? h("span", { class: "sndnew" }) : null);
+    list.append(el);
+  });
+  return {
+    title: "Mes sons",
+    head: [h("button", { class: "pill", onclick: () => sndLoad(), "data-tip": "Actualiser la liste" }, lbl("Actualiser", "↻")),
+           h("button", { class: "pill", "data-tip": S.snd.folder || "", onclick: () => call("pickSoundFolder", { folder: S.snd.folder }).then((d) => { if (d) { setTool("sndFolder", d); S.snd = { folder: d, files: null, sel: "", seen: 0, busy: false, err: "" }; renderMain(); } }).catch((e) => toast(e.message, true)) }, lbl(`Dossier : ${folderName}`, "Dossier"))],
+    body: [
+      card(row(h("span", { class: "label" }, "Placer à l'indicateur de temps (sinon à 0)"), sw(!!tool("sndAtCTI"), (v) => setTool("sndAtCTI", v))),
+           row(h("span", { class: "label" }, "Analyser tout de suite (drops, BPM)"), sw(!!tool("sndAnalyze"), (v) => setTool("sndAnalyze", v)))),
+      list,
+      h("div", { class: "hint" }, "Les sons les plus récents sont en haut, et la liste se met à jour toute seule : un son que tu viens de télécharger apparaît avec un point « Nouveau ». Double-clic ou bouton en bas : le son est importé (rangé dans le chutier « Sons »), posé tout en bas de la comp, puis analysé."),
+    ],
+    primary: { label: S.snd.busy ? "Import…" : selF ? `Mettre dans la comp` : "Choisis un son", disabled: !selF || S.snd.busy || !S.status.comp, run: () => sndImport(S.snd.sel) },
+  };
+}
+setInterval(() => { if (S.tab === "music" && S.sel.music === "lib" && S.snd.files && panelActive() && !S.snd.busy) sndLoad(true); }, 3000);
+
 VIEWS.music = {
   head: "Musique",
-  count: () => 2,
+  count: () => 3,
   search: false,
   list() {
     return [group("Musique"),
+      item({ t: "Mes sons", s: "Ton dossier de sons → la comp en un clic", on: S.sel.music === "lib", onclick: () => { S.sel.music = "lib"; render(); } }),
       item({ t: "Analyse et marqueurs", s: S.mus ? `${S.mus.bpm} BPM · ${plural(musEvents().drops.length, "drop")}` : "Drops, temps forts, BPM", on: S.sel.music === "analyze", onclick: () => { S.sel.music = "analyze"; render(); } }),
       item({ t: "Placer les clips", s: "Un clip par marqueur, coupé au suivant", on: S.sel.music === "place", onclick: () => { S.sel.music = "place"; render(); } })];
   },
-  main() { return S.sel.music === "place" ? musPlaceView() : musAnalyzeView(); },
+  main() { return S.sel.music === "place" ? musPlaceView() : S.sel.music === "lib" ? musLibView() : musAnalyzeView(); },
 };
 
 // ============================================================ mises à jour (GitHub)

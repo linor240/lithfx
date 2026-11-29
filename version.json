@@ -1,13 +1,14 @@
 {
-  "version": "4.1",
+  "version": "4.2",
   "notes": [
-    "Plus besoin de « Lire » : Transformation suit le calque sélectionné, même quand la souris est dans la timeline",
-    "Texte > Style lit automatiquement le calque texte sélectionné",
-    "Changer de calque abandonne les modifications non appliquées et affiche les valeurs du nouveau calque"
+    "Musique > Mes sons : la liste de ton dossier de sons (Téléchargements par défaut), les plus récents en haut",
+    "Un clic : le son est importé, rangé dans « Sons », posé en bas de la comp et analysé (drops, BPM)",
+    "Écoute ▶ dans le panneau, et un son tout juste téléchargé apparaît et se sélectionne tout seul"
   ],
   "restart": false,
   "files": [
     "js/main.js",
-    "jsx/host.jsx"
+    "jsx/host.jsx",
+    "css/style.css"
   ]
 }

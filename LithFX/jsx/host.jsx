@@ -823,6 +823,56 @@
         if (!f.exists) throw new Error("Fichier audio introuvable sur le disque : " + f.fsName);
         return { path: f.fsName, name: L.name, index: L.index, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint, fps: c.frameRate };
     };
+    // ------------------------------------------------------------------ musique : bibliothèque de sons
+    var SOUND_RE = /\.(mp3|wav|m4a|aac|aif|aiff|flac|ogg)$/i;
+    function defaultSoundFolder() {
+        var home = Folder("~"), cands = [home.fsName + "/Downloads", home.fsName + "/Téléchargements", Folder.myDocuments.fsName];
+        for (var i = 0; i < cands.length; i++) { var f = Folder(cands[i]); if (f.exists) return f.fsName; }
+        return Folder.desktop.fsName;
+    }
+    API.listSounds = function (a) {
+        var dir = Folder(a && a.folder ? a.folder : defaultSoundFolder());
+        if (!dir.exists) throw new Error("Dossier introuvable : " + dir.fsName);
+        var items = dir.getFiles(), out = [];
+        for (var i = 0; i < items.length; i++) {
+            var f = items[i];
+            if (f instanceof File && SOUND_RE.test(f.name)) out.push({ name: decodeURI(f.name), path: f.fsName, t: f.modified ? f.modified.getTime() : 0, size: f.length });
+        }
+        out.sort(function (x, y) { return y.t - x.t; });
+        if (out.length > 300) out.length = 300;
+        return { folder: dir.fsName, files: out };
+    };
+    API.pickSoundFolder = function (a) {
+        var start = Folder(a && a.folder ? a.folder : defaultSoundFolder());
+        var f = start.selectDlg("Choisis le dossier de tes sons");
+        return f ? f.fsName : "";
+    };
+    API.importSound = function (a) {
+        var c = comp(), f = File(a.path);
+        if (!f.exists) throw new Error("Fichier introuvable : " + a.path);
+        var item = null, i, p = app.project;
+        for (i = 1; i <= p.numItems && !item; i++) {
+            var it = p.item(i);
+            try { if (it instanceof FootageItem && it.mainSource && it.mainSource.file && it.mainSource.file.fsName === f.fsName) item = it; } catch (e) { }
+        }
+        app.beginUndoGroup("LithFX : importer le son");
+        try {
+            if (!item) {
+                item = p.importFile(new ImportOptions(f));
+                var bin = null;
+                for (i = 1; i <= p.numItems && !bin; i++) if (p.item(i) instanceof FolderItem && p.item(i).name === "Sons") bin = p.item(i);
+                if (!bin) bin = p.items.addFolder("Sons");
+                item.parentFolder = bin;
+            }
+            if (!item.hasAudio) throw new Error("Ce fichier n'a pas de son lisible par After Effects.");
+            var L = c.layers.add(item);
+            L.startTime = a.atCTI ? c.time : 0;
+            L.moveToEnd();
+            for (i = 1; i <= c.numLayers; i++) c.layer(i).selected = false;
+            L.selected = true;
+            return { name: L.name, index: L.index, dur: item.duration };
+        } finally { app.endUndoGroup(); }
+    };
     API.setTime = function (a) { var c = comp(); c.time = Math.max(0, Math.min(c.duration, a.t)); return c.time; };
     function lithMarkers(c) {
         var mp = c.markerProperty, out = [];

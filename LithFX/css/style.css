@@ -710,3 +710,18 @@ html.medium .frame { max-width: 300px; }
 .fxgroup { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); margin-top: 4px; }
 .label.expr { color: #f5b041; }
 .fxcard .slider .label { white-space: normal; }
+
+/* ---------- Musique : Mes sons ---------- */
+.sndlist { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; max-height: 46vh; overflow-y: auto; border-radius: var(--r-md); }
+.snd { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; cursor: pointer; position: relative; }
+.snd:hover { background: rgba(255,255,255,.04); }
+.snd.on { background: rgba(10,132,255,.16); box-shadow: inset 0 0 0 1px rgba(10,132,255,.45); }
+.sndtxt { min-width: 0; flex: 1; }
+.snd .t { font-size: 13.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snd .s { font-size: 11.5px; color: var(--text-3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sndplay { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: var(--text); font-size: 10px; cursor: pointer; }
+.sndplay:hover { background: rgba(255,255,255,.16); }
+.sndplay.on { background: var(--accent); color: #fff; }
+.sndnew { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+html[data-theme="lit"] .snd.on { background: #1d1d22; box-shadow: inset 3px 0 0 #ff3ea5, 0 4px 14px rgba(0,0,0,.35); }
+html[data-theme="lit"] .sndplay.on, html[data-theme="lit"] .sndnew { background: #ff3ea5; box-shadow: 0 0 8px rgba(255,62,165,.7); }

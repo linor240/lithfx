@@ -823,6 +823,60 @@
         if (!f.exists) throw new Error("Fichier audio introuvable sur le disque : " + f.fsName);
         return { path: f.fsName, name: L.name, index: L.index, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint, fps: c.frameRate };
     };
+    // ------------------------------------------------------------------ export : enregistrer puis rendre en ProRes
+    function exportComp(a) {
+        var c = app.project.activeItem;
+        if (c instanceof CompItem) return c;
+        var s = app.project.selection;
+        for (var i = 0; i < s.length; i++) if (s[i] instanceof CompItem) return s[i];
+        throw new Error("Ouvre la composition à exporter (ou sélectionne-la dans le panneau Projet).");
+    }
+    function pickTemplate(list, codec) {
+        var prefs = codec === "4444"
+            ? [/prores 4444 xq/i, /prores 4444(?!.*alpha)/i, /prores 4444/i, /prores 422 hq/i, /prores/i]
+            : [/prores 422 hq/i, /prores 422(?!.*(proxy|lt))/i, /prores 4444/i, /prores/i];
+        for (var p = 0; p < prefs.length; p++)
+            for (var i = 0; i < list.length; i++) if (prefs[p].test(list[i])) return list[i];
+        return "";
+    }
+    API.exportInfo = function () {
+        var f = app.project.file, c = null;
+        try { c = exportComp(); } catch (e) { }
+        return { saved: !!f, project: f ? decodeURI(f.name) : "", dirty: app.project.dirty === true,
+                 comp: c ? c.name : "", dur: c ? c.duration : 0, wa: c ? c.workAreaDuration : 0, w: c ? c.width : 0, h: c ? c.height : 0, fps: c ? c.frameRate : 0,
+                 folder: f ? f.parent.fsName + (isWin ? "\\" : "/") + "Exports" : "" };
+    };
+    API.exportProRes = function (a) {
+        var c = exportComp(), p = app.project;
+        // 1) enregistrer le projet
+        if (!p.file) { if (!p.saveWithDialog()) throw new Error("Export annulé : le projet doit d'abord être enregistré."); }
+        else p.save();
+        // 2) dossier et nom de fichier (sans écraser un export précédent)
+        var dir = a.folder ? Folder(a.folder) : Folder(p.file.parent.fsName + "/Exports");
+        if (!dir.exists && !dir.create()) throw new Error("Impossible de créer le dossier : " + dir.fsName);
+        var base = c.name.replace(/[\\\/:*?"<>|]/g, "_"), n = 1, out = File(dir.fsName + "/" + base + ".mov");
+        while (out.exists) { n++; out = File(dir.fsName + "/" + base + "_v" + (n < 10 ? "0" : "") + n + ".mov"); }
+        // 3) file de rendu
+        var rq = p.renderQueue, it = rq.items.add(c), om = it.outputModule(1);
+        try { it.applyTemplate("Best Settings"); } catch (e) { try { it.applyTemplate("Paramètres optimaux"); } catch (e2) { } }
+        try { it.setSettings({ "Time Span": a.span === "work" ? "Work Area Only" : "Length of Comp" }); } catch (e) { }
+        var tpl = pickTemplate(om.templates, a.codec);
+        if (!tpl) { it.remove(); throw new Error("Aucun modèle ProRes trouvé dans After Effects (Modifier > Modèles > Module de sortie). Mets AE à jour (ProRes est inclus depuis la version 2022)."); }
+        om.applyTemplate(tpl);
+        try { om.setSettings({ "Output Audio": "On" }); } catch (e) { }
+        om.file = out;
+        p.save();
+        // 4) rendu
+        if (a.render) {
+            var paused = [];   // seul cet export est rendu ; les autres éléments de la file restent en attente
+            for (var i = 1; i <= rq.numItems; i++) { var q = rq.item(i); if (q !== it && q.status === RQItemStatus.QUEUED) { try { q.render = false; paused.push(q); } catch (e) { } } }
+            try { rq.render(); } finally { for (i = 0; i < paused.length; i++) { try { paused[i].render = true; } catch (e) { } } }
+            if (a.reveal) { try { dir.execute(); } catch (e) { } }
+        }
+        return { file: out.fsName, name: decodeURI(out.name), template: tpl, rendered: !!a.render, project: decodeURI(p.file.name) };
+    };
+    API.openExports = function (a) { var d = Folder(a.folder); if (!d.exists) throw new Error("Le dossier n'existe pas encore : " + d.fsName); d.execute(); return true; };
+
     // ------------------------------------------------------------------ musique : bibliothèque de sons
     var SOUND_RE = /\.(mp3|wav|m4a|aac|aif|aiff|flac|ogg)$/i;
     function defaultSoundFolder() {

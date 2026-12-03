@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.2";
+const VERSION = "4.3";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -85,7 +85,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", expCodec: "422", expSpan: "comp", expRender: true, expReveal: true, sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1268,14 +1268,54 @@ function importPresets() {
 
 // ---------------------------------------------------------------- OUTILS
 function setTool(k, v) { set()[k] = v; persist(); live(); }
+// ============================================================ OUTILS : exporter (enregistrer + ProRes)
+S.exp = null; S.expBusy = false;
+function expTime(t, fps) { const fr = Math.round(t * (fps || 25)), sec = Math.floor(fr / (fps || 25)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }
+async function doExport() {
+  S.expBusy = true; renderMain();
+  if (tool("expRender")) toast("Enregistrement puis rendu… After Effects est occupé jusqu'à la fin du rendu");
+  await sleep(60);
+  try {
+    const r = await call("exportProRes", { codec: tool("expCodec"), span: tool("expSpan"), render: !!tool("expRender"), reveal: !!tool("expReveal") });
+    S.expBusy = false; S.exp = null; S.expLast = r; renderMain();
+    toast(r.rendered ? `Exporté : ${r.name}` : `Projet enregistré · ${r.name} ajouté à la file de rendu`);
+  } catch (e) { S.expBusy = false; S.exp = null; renderMain(); toast(e.message, true); }
+}
+function exportView() {
+  if (!S.exp) { S.exp = { loading: true }; call("exportInfo").then((r) => { S.exp = r; if (S.tab === "tools" && S.sel.tools === "export") renderMain(); }).catch(() => { S.exp = {}; }); }
+  const x = S.exp || {}, hq = tool("expCodec") === "422", go = !!tool("expRender");
+  const steps = [
+    ["Enregistrer le projet", x.saved ? `${x.project}${x.dirty ? " (modifié)" : " (à jour)"}` : "Jamais enregistré : AE te demandera où le ranger"],
+    [`Rendu ${hq ? "Apple ProRes 422 HQ" : "Apple ProRes 4444 XQ"}`, x.comp ? `${x.comp} · ${x.w}×${x.h} · ${Math.round(x.fps * 100) / 100} i/s · ${expTime(tool("expSpan") === "work" ? x.wa : x.dur, x.fps)}` : "Ouvre la comp à exporter"],
+    ["Fichier .mov dans « Exports »", x.folder ? "À côté de ton projet · jamais écrasé (_v02, _v03…)" : "Dans un dossier « Exports » à côté du projet"],
+  ];
+  if (!go) steps[1][0] = "Ajouter à la file de rendu";
+  const last = S.expLast;
+  return {
+    title: "Exporter",
+    head: x.folder ? [h("button", { class: "pill", onclick: () => call("openExports", { folder: x.folder }).catch((e) => toast(e.message, true)), "data-tip": x.folder }, lbl("Ouvrir le dossier", "Dossier"))] : null,
+    previewKey: JSON.stringify(["exp", x, tool("expCodec"), tool("expSpan"), go, last && last.file]),
+    preview: () => [h("span", { class: "chip" }, last ? `Dernier export : ${last.name}` : "Ce que fait le bouton"),
+      h("div", { class: "steps" }, steps.map(([t, d], i) => h("div", { class: "step" }, h("span", { class: "n" }, i + 1), h("div", null, h("b", null, t), h("span", null, d)))))],
+    body: [card(
+      row(h("span", { class: "label" }, "Qualité"), seg([["422", "ProRes 422 HQ"], ["4444", "ProRes 4444 XQ"]], tool("expCodec"), (v) => { setTool("expCodec", v); renderMain(); })),
+      row(h("span", { class: "label" }, "Durée"), seg([["comp", "Comp entière"], ["work", "Zone de travail"]], tool("expSpan"), (v) => { setTool("expSpan", v); renderMain(); })),
+      row(h("span", { class: "label" }, "Lancer le rendu tout de suite"), sw(go, (v) => { setTool("expRender", v); renderMain(); })),
+      go ? row(h("span", { class: "label" }, "Ouvrir le dossier à la fin"), sw(!!tool("expReveal"), (v) => setTool("expReveal", v))) : null),
+      h("div", { class: "hint" }, "ProRes 422 HQ : qualité quasi identique à l'original, idéal avant Topaz. 4444 XQ : le maximum (fichiers environ 2× plus lourds), utile surtout pour garder la transparence ou un étalonnage poussé. Le rendu se fait en « Paramètres optimaux » (pleine résolution), son compris. Pendant le rendu, After Effects et le panneau sont occupés : c'est normal.")],
+    primary: { label: S.expBusy ? (go ? "Rendu en cours…" : "Enregistrement…") : go ? "Enregistrer et exporter" : "Enregistrer et mettre en file", disabled: S.expBusy || !x.comp, run: doExport },
+  };
+}
+
 VIEWS.tools = {
   head: "Outils",
-  count: () => 7,
+  count: () => 8,
   search: false,
   list() {
     return [group("Timeline"),
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
+      item({ t: "Exporter", s: "Enregistrer + rendu ProRes qualité max", on: S.sel.tools === "export", onclick: () => { S.sel.tools = "export"; S.exp = null; render(); } }),
       group("Effets de calque"),
       item({ t: "Intro texte", s: "Clip dans le texte + tes 2 presets", on: S.sel.tools === "intro", onclick: () => { S.sel.tools = "intro"; render(); } }),
       item({ t: "Shake", s: "Secousse fluide + dézoom, qui s'éteint", on: S.sel.tools === "shake", onclick: () => { S.sel.tools = "shake"; render(); } }),
@@ -1286,6 +1326,7 @@ VIEWS.tools = {
   },
   main() {
     if (S.sel.tools === "update") return updateView();
+    if (S.sel.tools === "export") return exportView();
     if (S.sel.tools === "shake") return shakeView();
     if (S.sel.tools === "intro") return introView();
     if (S.sel.tools === "adjust") {

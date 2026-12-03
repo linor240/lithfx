@@ -1,14 +1,13 @@
 {
-  "version": "4.2",
+  "version": "4.3",
   "notes": [
-    "Musique > Mes sons : la liste de ton dossier de sons (Téléchargements par défaut), les plus récents en haut",
-    "Un clic : le son est importé, rangé dans « Sons », posé en bas de la comp et analysé (drops, BPM)",
-    "Écoute ▶ dans le panneau, et un son tout juste téléchargé apparaît et se sélectionne tout seul"
+    "Outils > Exporter : enregistre le projet puis rend la comp en Apple ProRes 422 HQ (ou 4444 XQ), qualité max, son compris",
+    "Fichier .mov dans un dossier « Exports » à côté du projet, jamais écrasé (_v02, _v03…)",
+    "Comp entière ou zone de travail ; rendu immédiat ou simple ajout à la file de rendu"
   ],
   "restart": false,
   "files": [
     "js/main.js",
-    "jsx/host.jsx",
-    "css/style.css"
+    "jsx/host.jsx"
   ]
 }

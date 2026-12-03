@@ -104,6 +104,12 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.19** Si la musique ne commence pas à 0 dans la comp, les marqueurs suivent bien la musique.
 - [ ] **7.20** Placer les clips (Mesures, 1 sur 2) : chaque clip démarre sur un marqueur et s'arrête au suivant.
 
+## 7 quinquies. Exporter
+- [ ] **7.24** Outils > Exporter > « Enregistrer et exporter » : le projet est enregistré, puis un .mov ProRes 422 HQ apparaît dans « Exports » à côté du projet, avec le son.
+- [ ] **7.25** Projet jamais enregistré : AE demande où l'enregistrer ; Annuler n'exporte rien.
+- [ ] **7.26** 2e export : le fichier s'appelle « …_v02.mov » (rien n'est écrasé). « Zone de travail » ne rend que la zone de travail.
+- [ ] **7.27** Rendu désactivé : la comp arrive dans la file de rendu avec le bon module de sortie (ProRes), sans démarrer.
+
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.
 - [ ] **8.2** Panneau ancré en bas : Appliquer reste visible.

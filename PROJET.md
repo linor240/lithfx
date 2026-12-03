@@ -2,9 +2,9 @@
 titre: LithFX
 type: projet
 statut: en cours
-version: 4.2
+version: 4.3
 dépôt: https://github.com/linor240/lithfx
-mis à jour: 2026-11-29
+mis à jour: 2026-12-03
 tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 ---
 
@@ -97,6 +97,9 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
   5. Preset 2.
 - **Shake :** secousse fluide plus un léger dézoom, forte au début puis à zéro au bout d'environ 12 images.
   - Plusieurs shakes possibles sur le même calque (une seule expression avec une liste `hits`). « Retirer » l'enlève.
+- **Exporter** (4.3) : enregistre le projet, puis rend la comp en **Apple ProRes 422 HQ** (ou 4444 XQ), en paramètres optimaux et avec le son.
+  - Le fichier .mov va dans un dossier « Exports » à côté du projet. Il n'est jamais écrasé (_v02, _v03…).
+  - Options : comp entière ou zone de travail, rendu immédiat ou simple ajout à la file de rendu, ouverture du dossier à la fin.
 - **Mises à jour, Apparence, Guide.**
 - Les boutons ronds en haut (calque d'effets / nul, enchaîner) sont des raccourcis vers ces outils.
 
@@ -177,6 +180,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 | 4.0 | 29/11 | Liste des effets mémorisée (chargement rapide), site de présentation |
 | 4.1 | 29/11 | Suivi automatique du calque sélectionné (plus besoin de « Lire ») |
 | 4.2 | 29/11 | Musique > Mes sons (dossier vers la comp en un clic, puis analyse) |
+| 4.3 | 03/12 | Outils > Exporter (enregistrer + rendu ProRes qualité max) |
 
 ---
 
@@ -204,6 +208,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
   - installateur Mac
   - « Activer pour moi » sans redémarrer
   - Mes sons (import et écoute ▶)
+  - Exporter (modèle ProRes trouvé, son présent)
 - [ ] Tester sur le PC d'un ami (installation depuis zéro).
 - [ ] Idée non faite, proposée en option : afficher ma playlist Spotify dans le panneau (titres seulement) avec un ✓ pour les morceaux déjà présents dans mon dossier de sons.
 

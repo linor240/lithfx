@@ -823,6 +823,68 @@
         if (!f.exists) throw new Error("Fichier audio introuvable sur le disque : " + f.fsName);
         return { path: f.fsName, name: L.name, index: L.index, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint, fps: c.frameRate };
     };
+    // ------------------------------------------------------------------ speed ramp « aller, arrêt, retour »
+    // Valeurs mesurées dans mes edits : aller ×1,2 (lissage 39 %), arrêt (74 % / 33 %), retour ≈ 22 % du clip à ×−4 (26 %).
+    // Calcul pur (testable) : n = durée du clip en images, s0 = temps source au début du clip.
+    function rampPlan(o) {
+        var n = Math.round(o.n), fps = o.fps;
+        if (n <= o.minFrames) return { skip: "trop court (" + n + " images)" };
+        var rw = Math.max(2, Math.round(n * o.rwPct / 100));
+        if (rw > n - 3) rw = Math.max(1, n - 3);
+        var fw = n - rw, tf = fw / fps, tr = rw / fps;
+        var room = o.srcDur - 1 / Math.max(fps, o.srcFps || fps) - o.s0;
+        var fwDist = o.fwSpeed * tf;
+        if (fwDist > room) fwDist = room;
+        if (fwDist < tf * 0.15) return { skip: "plus assez de vidéo après ce point (allonge le clip source ou recule son début)" };
+        var s2 = o.s0 + fwDist, rwDist = Math.min(o.rwSpeed * tr, s2);
+        var s3 = s2 - rwDist, vF = fwDist / tf, vR = -rwDist / tr;
+        return { fw: fw, rw: rw, keys: [
+            { f: 0,  v: o.s0, inI: "lin", outI: "bez", inE: [vF, 16.667], outE: [vF * 1.515, 39] },
+            { f: fw, v: s2,   inI: "bez", outI: "bez", inE: [0, 74], outE: [0, 33] },
+            { f: n,  v: s3,   inI: "bez", outI: "lin", inE: [vR * 0.78, 26], outE: [vR, 16.667] }
+        ] };
+    }
+    API.rampPlan = function (a) { return rampPlan(a); };
+    API.speedRamp = function (a) {
+        var c = comp(), layers = selection(c), fps = c.frameRate, done = 0, skipped = [];
+        var IT = { lin: KeyframeInterpolationType.LINEAR, bez: KeyframeInterpolationType.BEZIER };
+        return undo("Speed ramp", function () {
+            for (var i = 0; i < layers.length; i++) {
+                var L = layers[i], why = "";
+                try {
+                    if (!(L instanceof AVLayer) || !L.source || !L.hasVideo) why = "pas un clip vidéo";
+                    else if (L.source instanceof FootageItem && L.source.mainSource && L.source.mainSource.isStill) why = "image fixe";
+                    else if (!L.canSetTimeRemapEnabled) why = "Time Remap impossible sur ce calque";
+                    else if (Math.abs(L.stretch - 100) > 0.01) why = "étirement à " + Math.round(L.stretch) + " % (remets-le à 100 %)";
+                    if (why) { skipped.push({ name: L.name, why: why }); continue; }
+                    var I = L.inPoint, O = L.outPoint, p = L.property("ADBE Time Remapping"), s0;
+                    if (L.timeRemapEnabled) s0 = p.valueAtTime(I, false);
+                    else { try { s0 = L.sourceTime(I); } catch (e) { s0 = I - L.startTime; } }
+                    var srcFps = 0; try { srcFps = L.source.frameRate; } catch (e) { }
+                    var plan = rampPlan({ n: (O - I) * fps, fps: fps, s0: s0, srcDur: L.source.duration, srcFps: srcFps,
+                                          fwSpeed: a.fwSpeed, rwPct: a.rwPct, rwSpeed: a.rwSpeed, minFrames: a.minFrames });
+                    if (plan.skip) { skipped.push({ name: L.name, why: plan.skip }); continue; }
+                    if (!L.timeRemapEnabled) L.timeRemapEnabled = true;
+                    while (p.numKeys > 0) p.removeKey(1);
+                    var idx = [], k;
+                    for (k = 0; k < plan.keys.length; k++) p.setValueAtTime(I + plan.keys[k].f / fps, plan.keys[k].v);
+                    for (k = 0; k < plan.keys.length; k++) idx.push(p.nearestKeyIndex(I + plan.keys[k].f / fps));
+                    for (k = 0; k < plan.keys.length; k++) {
+                        var K = plan.keys[k], j = idx[k];
+                        try { p.setTemporalContinuousAtKey(j, false); p.setTemporalAutoBezierAtKey(j, false); } catch (e) { }
+                        p.setInterpolationTypeAtKey(j, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
+                        p.setTemporalEaseAtKey(j, [new KeyframeEase(K.inE[0], K.inE[1])], [new KeyframeEase(K.outE[0], K.outE[1])]);
+                        p.setInterpolationTypeAtKey(j, IT[K.inI], IT[K.outI]);
+                    }
+                    if (L.outPoint !== O) L.outPoint = O;
+                    if (L.inPoint !== I) L.inPoint = I;
+                    done++;
+                } catch (e) { skipped.push({ name: L.name, why: String(e.message || e) }); }
+            }
+            return { done: done, skipped: skipped };
+        });
+    };
+
     // ------------------------------------------------------------------ dev : structure d'un montage (JSON) pour l'analyse
     function r3(v) { if (typeof v === "number") return Math.round(v * 1000) / 1000; if (v instanceof Array) { var o = []; for (var i = 0; i < v.length; i++) o.push(r3(v[i])); return o; } return v; }
     var INTERP = {}; try { INTERP[KeyframeInterpolationType.LINEAR] = "lin"; INTERP[KeyframeInterpolationType.BEZIER] = "bez"; INTERP[KeyframeInterpolationType.HOLD] = "hold"; } catch (e) { }

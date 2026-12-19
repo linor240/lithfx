@@ -19,3 +19,5 @@ jobs:
         run: node .github/scripts/check_es3.js LithFX/jsx/host.jsx
       - name: main.js se parse
         run: node -e "new Function(require('fs').readFileSync('LithFX/js/main.js','utf8'))"
+      - name: Tests (speed ramp)
+        run: node tests/ramp.test.js

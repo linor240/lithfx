@@ -725,3 +725,14 @@ html.medium .frame { max-width: 300px; }
 .sndnew { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 html[data-theme="lit"] .snd.on { background: #1d1d22; box-shadow: inset 3px 0 0 #ff3ea5, 0 4px 14px rgba(0,0,0,.35); }
 html[data-theme="lit"] .sndplay.on, html[data-theme="lit"] .sndnew { background: #ff3ea5; box-shadow: 0 0 8px rgba(255,62,165,.7); }
+
+/* ---------- Outils : speed ramp ---------- */
+.ramp { position: relative; width: 100%; max-width: 520px; height: 130px; margin-top: 12px; }
+.rzero { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line-2, rgba(255,255,255,.12)); }
+.rbar { position: absolute; border-radius: 2px; background: var(--accent); opacity: .9; }
+.rbar.neg { background: #ff9f0a; }
+.rlab { position: absolute; bottom: -2px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; transform: translateY(100%); }
+.rlab.neg { color: #ff9f0a; }
+html[data-theme="lit"] .rbar { background: linear-gradient(180deg, #ff3ea5, #b4237a); }
+html[data-theme="lit"] .rbar.neg { background: #8a8a96; }
+html[data-theme="lit"] .rlab.neg { color: #a0a0ab; }

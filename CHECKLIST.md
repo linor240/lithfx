@@ -110,6 +110,12 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.26** 2e export : le fichier s'appelle « …_v02.mov » (rien n'est écrasé). « Zone de travail » ne rend que la zone de travail.
 - [ ] **7.27** Rendu désactivé : la comp arrive dans la file de rendu avec le bon module de sortie (ProRes), sans démarrer.
 
+## 7 sexies. Speed ramp
+- [ ] **7.28** Sélectionne 3 clips coupés (≈ 15-30 images) > Outils > Speed ramp > Appliquer : chaque clip avance, s'arrête puis rembobine jusqu'à sa fin. Les débuts et fins des clips n'ont pas bougé.
+- [ ] **7.29** Les clés de Time Remap ressemblent aux tiennes (3 clés : début, arrêt, fin ; lissages 39 % / 74 %-33 % / 26 %).
+- [ ] **7.30** Un clip de 7 images est ignoré avec un message ; un clip « étiré » ou une image fixe aussi.
+- [ ] **7.31** Ralenti et Punchy donnent un résultat visiblement différent. Ctrl+Z annule tout en une fois.
+
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.
 - [ ] **8.2** Panneau ancré en bas : Appliquer reste visible.

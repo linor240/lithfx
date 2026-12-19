@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.4.2";
+const VERSION = "4.5";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -85,7 +85,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", expCodec: "422", expSpan: "comp", expRender: true, expReveal: true, sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", expCodec: "422", rampFw: 1.2, rampRwPct: 22, rampRw: 4, rampMin: 8, rampPreset: "sig", expSpan: "comp", expRender: true, expReveal: true, sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1268,6 +1268,61 @@ function importPresets() {
 
 // ---------------------------------------------------------------- OUTILS
 function setTool(k, v) { set()[k] = v; persist(); live(); }
+// ============================================================ OUTILS : speed ramp « aller, arrêt, retour »
+// Préréglages issus de l'analyse de mes edits (ANALYSE-EDITS.md) : médiane = Signature.
+const RAMP_PRESETS = {
+  sig:   { t: "Signature", fw: 1.2,  rwPct: 22, rw: 4,   d: "Ton ramp habituel : avance en ralentissant, arrêt net, retour rapide" },
+  slow:  { t: "Ralenti",   fw: 0.45, rwPct: 20, rw: 1.6, d: "Gros moment : avance lentement puis petit retour doux" },
+  punch: { t: "Punchy",    fw: 1.5,  rwPct: 20, rw: 6,   d: "Plus nerveux : avance vite, retour très sec" },
+};
+// même calcul que rampPlan() côté After Effects (pour l'aperçu)
+function rampPreviewSpeeds(n, fps) {
+  const fwS = tool("rampFw"), rwS = tool("rampRw"), pct = tool("rampRwPct");
+  let rw = Math.max(2, Math.round(n * pct / 100)); if (rw > n - 3) rw = Math.max(1, n - 3);
+  const fw = n - rw, tf = fw / fps, tr = rw / fps, d1 = fwS * tf, d2 = Math.min(rwS * tr, 1 + d1), vF = d1 / tf, vR = -d2 / tr;
+  const K = [{ f: 0, v: 1, o: [vF * 1.515, 39] }, { f: fw, v: 1 + d1, i: [0, 74], o: [0, 33] }, { f: n, v: 1 + d1 - d2, i: [vR * 0.78, 26] }];
+  const val = (t) => {
+    for (let s = 0; s < 2; s++) { const A = K[s], B = K[s + 1], t0 = A.f / fps, t1 = B.f / fps; if (t > t1 + 1e-9) continue;
+      const T = t1 - t0, P = [[t0, A.v], [t0 + A.o[1] / 100 * T, A.v + A.o[0] * A.o[1] / 100 * T], [t1 - B.i[1] / 100 * T, B.v - B.i[0] * B.i[1] / 100 * T], [t1, B.v]];
+      let lo = 0, hi = 1; for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2, x = (1 - m) ** 3 * P[0][0] + 3 * (1 - m) ** 2 * m * P[1][0] + 3 * (1 - m) * m * m * P[2][0] + m ** 3 * P[3][0]; if (x < t) lo = m; else hi = m; }
+      const u = (lo + hi) / 2; return (1 - u) ** 3 * P[0][1] + 3 * (1 - u) ** 2 * u * P[1][1] + 3 * (1 - u) * u * u * P[2][1] + u ** 3 * P[3][1]; }
+    return K[2].v;
+  };
+  const out = []; for (let f = 0; f < n; f++) out.push((val((f + 1) / fps) - val(f / fps)) * fps);
+  return { sp: out, fw, rw };
+}
+function rampPreview() {
+  const fps = (S.status.fps || 60), n = Math.round(fps * 0.4), r = rampPreviewSpeeds(n, fps);
+  const max = Math.max(3, ...r.sp.map(Math.abs)), W = 100 / n;
+  const bars = r.sp.map((v, i) => h("div", { class: "rbar" + (v < 0 ? " neg" : ""), style: { left: (i * W) + "%", width: `calc(${W}% - 2px)`, height: (Math.abs(v) / max * 50) + "%", [v < 0 ? "top" : "bottom"]: "50%" } }));
+  return [h("span", { class: "chip" }, `Vitesse image par image · clip de ${n} images`),
+    h("div", { class: "ramp" }, h("div", { class: "rzero" }), ...bars,
+      h("span", { class: "rlab", style: { left: "2px" } }, "coupe · kill"), h("span", { class: "rlab", style: { left: (r.fw / n * 100) + "%" } }, "arrêt"),
+      h("span", { class: "rlab neg", style: { right: "2px" } }, `retour ${r.rw} im.`))];
+}
+function rampView() {
+  const pr = tool("rampPreset");
+  const pick = (k) => { const P = RAMP_PRESETS[k]; set().rampPreset = k; set().rampFw = P.fw; set().rampRwPct = P.rwPct; set().rampRw = P.rw; persist(); renderMain(); };
+  return {
+    title: "Speed ramp",
+    previewKey: JSON.stringify(["ramp", tool("rampFw"), tool("rampRwPct"), tool("rampRw"), S.status.fps]),
+    preview: rampPreview,
+    body: [card(
+      row(h("span", { class: "label" }, "Style"), seg(Object.keys(RAMP_PRESETS).map((k) => [k, RAMP_PRESETS[k].t]).concat([["custom", "Perso"]]), pr, (v) => { if (v === "custom") { setTool("rampPreset", "custom"); renderMain(); } else pick(v); })),
+      slider({ label: "Vitesse de l'aller", min: 0.3, max: 2.5, step: 0.05, unit: "×", get: () => tool("rampFw"), set: (n) => { set().rampPreset = "custom"; setTool("rampFw", Math.round(n * 100) / 100); } }),
+      slider({ label: "Durée du retour", min: 10, max: 40, step: 1, unit: "%", get: () => tool("rampRwPct"), set: (n) => { set().rampPreset = "custom"; setTool("rampRwPct", Math.round(n)); } }),
+      slider({ label: "Vitesse du retour", min: 1, max: 8, step: 0.1, unit: "×", get: () => tool("rampRw"), set: (n) => { set().rampPreset = "custom"; setTool("rampRw", Math.round(n * 10) / 10); } }),
+      slider({ label: "Ignorer les clips de moins de", min: 0, max: 15, step: 1, unit: "im.", get: () => tool("rampMin"), set: (n) => setTool("rampMin", Math.round(n)) })),
+      h("div", { class: "hint" }, (RAMP_PRESETS[pr] ? RAMP_PRESETS[pr].d + ". " : "") + "Sélectionne tes clips dans la timeline, déjà coupés à la bonne longueur : chaque clip avance depuis la coupe (le kill), s'arrête, puis rembobine jusqu'à la coupe suivante. Les débuts et fins des clips ne bougent pas. Les anciennes clés de Time Remap du clip sont remplacées ; Ctrl+Z annule tout. Valeurs « Signature » mesurées sur tes edits (Under Arrest, Ainsi bas la vida, Minecraft).")],
+    primary: { label: S.status.sel > 1 ? `Appliquer sur ${S.status.sel} clips` : "Appliquer le speed ramp", disabled: !S.status.sel,
+      run: () => run(call("speedRamp", { fwSpeed: tool("rampFw"), rwPct: tool("rampRwPct"), rwSpeed: tool("rampRw"), minFrames: tool("rampMin") }), (r) => {
+        const sk = r.skipped || [];
+        if (sk.length) setTimeout(() => toast(`${plural(sk.length, "clip")} ignoré${sk.length > 1 ? "s" : ""} : ` + sk.slice(0, 3).map((x) => `${x.name.slice(0, 24)} (${x.why})`).join(" · ") + (sk.length > 3 ? "…" : ""), !r.done), 2300);
+        return r.done ? `Speed ramp posé sur ${plural(r.done, "clip")}` : null;
+      }).catch(() => {}) },
+  };
+}
+
 // ============================================================ OUTILS : exporter (enregistrer + ProRes)
 S.exp = null; S.expBusy = false;
 function expTime(t, fps) { const fr = Math.round(t * (fps || 25)), sec = Math.floor(fr / (fps || 25)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }
@@ -1331,12 +1386,13 @@ function dumpView() {
 
 VIEWS.tools = {
   head: "Outils",
-  count: () => set().dev ? 9 : 8,
+  count: () => set().dev ? 10 : 9,
   search: false,
   list() {
     return [group("Timeline"),
       item({ t: tool("adjKind") === "null" ? "Objet nul" : "Calque d'effets", s: "Calque d'effets ou nul, même durée", on: S.sel.tools === "adjust", onclick: () => { S.sel.tools = "adjust"; render(); } }),
       item({ t: "Enchaîner les clips", s: "Bout à bout ou en cascade", on: S.sel.tools === "sequence", onclick: () => { S.sel.tools = "sequence"; render(); } }),
+      item({ t: "Speed ramp", s: "Aller, arrêt, retour (ton style)", on: S.sel.tools === "ramp", onclick: () => { S.sel.tools = "ramp"; render(); } }),
       item({ t: "Exporter", s: "Enregistrer + rendu ProRes qualité max", on: S.sel.tools === "export", onclick: () => { S.sel.tools = "export"; S.exp = null; render(); } }),
       group("Effets de calque"),
       item({ t: "Intro texte", s: "Clip dans le texte + tes 2 presets", on: S.sel.tools === "intro", onclick: () => { S.sel.tools = "intro"; render(); } }),
@@ -1345,11 +1401,12 @@ VIEWS.tools = {
       set().dev ? item({ t: "Structure du montage", s: "Mode dév · export JSON pour l'analyse", on: S.sel.tools === "dump", onclick: () => { S.sel.tools = "dump"; render(); } }) : null,
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
       item({ t: "Apparence", s: "Classique ou Lith, opaque ou glace", action: true, endIcon: ICON.play, keep: true, onclick: () => themeMenu() }),
-      item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
+      item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })].filter(Boolean);
   },
   main() {
     if (S.sel.tools === "update") return updateView();
     if (S.sel.tools === "export") return exportView();
+    if (S.sel.tools === "ramp") return rampView();
     if (S.sel.tools === "dump" && set().dev) return dumpView();
     if (S.sel.tools === "shake") return shakeView();
     if (S.sel.tools === "intro") return introView();

@@ -2,7 +2,7 @@
 titre: LithFX
 type: projet
 statut: en cours
-version: 4.4
+version: 4.5
 dépôt: https://github.com/linor240/lithfx
 mis à jour: 2026-12-19
 tags: [projet, after-effects, plugin, edits-valorant, lithfx]
@@ -97,6 +97,9 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
   5. Preset 2.
 - **Shake :** secousse fluide plus un léger dézoom, forte au début puis à zéro au bout d'environ 12 images.
   - Plusieurs shakes possibles sur le même calque (une seule expression avec une liste `hits`). « Retirer » l'enlève.
+- **Speed ramp** (4.5) : le ramp « aller, arrêt, retour » de mon style, en un clic sur les clips sélectionnés.
+  - Valeurs Signature mesurées sur mes edits : aller ×1,2 (lissage 39 %), arrêt (74 % / 33 %), retour sur 22 % du clip à ×4. Variantes Ralenti et Punchy, ou réglages perso.
+  - Ignore les clips trop courts (≤ 8 images par défaut), étirés ou fixes, avec un message.
 - **Exporter** (4.3) : enregistre le projet, puis rend la comp en **Apple ProRes 422 HQ** (ou 4444 XQ), en paramètres optimaux et avec le son.
   - Le fichier .mov va dans un dossier « Exports » à côté du projet. Il n'est jamais écrasé (_v02, _v03…).
   - Options : comp entière ou zone de travail, rendu immédiat ou simple ajout à la file de rendu, ouverture du dossier à la fin.
@@ -185,6 +188,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 | 4.2 | 29/11 | Musique > Mes sons (dossier vers la comp en un clic, puis analyse) |
 | 4.3 | 03/12 | Outils > Exporter (enregistrer + rendu ProRes qualité max) |
 | 4.4 | 19/12 | Mode développeur caché : export de la structure d'un montage (JSON) |
+| 4.5 | 19/12 | Outils > Speed ramp (aller, arrêt, retour) avec les valeurs mesurées sur mes edits |
 
 ---
 

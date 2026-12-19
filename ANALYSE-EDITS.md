@@ -143,7 +143,7 @@ Mon style est **très régulier**, donc automatisable proprement. Plan révisé 
 1. **Préparer les clips** (déjà fait à la main aujourd'hui) : coupe autour du kill, puis RIFE. LithFX doit savoir **où est le kill dans chaque clip**. Comme les clips sont déjà coupés autour du kill, la détection est plus simple : chercher le son de kill dans un fichier court.
 2. **Analyse musicale + syllabes** : ajouter la détection des **attaques de la voix** aux temps, temps forts et drops déjà détectés.
 3. **Placement** : un clip par syllabe ou temps choisi, **kill pile sur la coupe**, durées arrondies à l'image.
-4. **Speed ramp automatique** avec mes valeurs : aller ×1,2 (lissage 39 %), arrêt (74 % / 33 %), retour sur 20-25 % du clip jusqu'à la coupe suivante. Variantes « ralenti » et « lent puis rapide » pour les moments forts.
+4. ✅ **Speed ramp automatique** (fait en 4.5 : Outils > Speed ramp) avec mes valeurs : aller ×1,2 (lissage 39 %), arrêt (74 % / 33 %), retour sur 20-25 % du clip jusqu'à la coupe suivante. Variantes « ralenti » et « lent puis rapide » pour les moments forts.
 5. **Impact automatique** : recette A ou B dans un calque d'effets par clip. Si Sapphire n'est pas installé, utiliser des effets natifs équivalents (Transformer + Warp + flou de mouvement).
 6. **Son de kill** : poser le son du skin choisi pile sur chaque coupe, depuis un dossier de sons de skins.
 7. **Paroles** : un calque texte par clip avec mon style (Bevel + Glow, échelle 100 → 150, opacité 100 → 0). Le texte est à taper, ou à importer depuis un fichier de paroles.

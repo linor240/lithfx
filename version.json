@@ -1,12 +1,14 @@
 {
-  "version": "4.4.2",
+  "version": "4.5",
   "notes": [
-    "Correctif : « Fonction inconnue : dumpStructure » (la partie After Effects ne se rechargeait pas)",
-    "Si la partie After Effects ne se recharge pas, LithFX le signale au lieu de rester silencieux"
+    "Outils > Speed ramp : ton ramp « aller, arrêt, retour » en un clic sur les clips sélectionnés",
+    "Préréglages Signature (valeurs mesurées sur tes edits), Ralenti et Punchy, ou réglages perso",
+    "Aperçu de la vitesse image par image ; les clips trop courts ou sans assez de vidéo sont signalés"
   ],
   "restart": false,
   "files": [
     "js/main.js",
-    "jsx/host.jsx"
+    "jsx/host.jsx",
+    "css/style.css"
   ]
 }

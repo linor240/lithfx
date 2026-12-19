@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.5";
+const VERSION = "4.6";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -85,7 +85,7 @@ const S = {
   cv: { bez: [0.333, 0, 0.667, 1] },
 };
 const set = () => S.data.settings;
-const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", expCodec: "422", rampFw: 1.2, rampRwPct: 22, rampRw: 4, rampMin: 8, rampPreset: "sig", expSpan: "comp", expRender: true, expReveal: true, sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false };
+const toolDefaults = { introFxA: null, introFxB: null, introMatte: "alpha", introName: "Intro", fxReplace: false, fxTiming: "layer", musSens: 5, mus_DROP: true, mus_fort: true, mus_mesure: false, mus_temps: false, musPlaceTypes: "DROP", musEvery: 1, musTrim: true, musOrder: 0, musFromCTI: false, sndFolder: "", expCodec: "422", rampFw: 1.2, rampRwPct: 22, rampRw: 4, rampMin: 8, rampPreset: "sig", expSpan: "comp", expRender: true, expReveal: true, sndAtCTI: false, sndAnalyze: true, shakeFrames: 12, shakeAmp: 40, shakeRot: 2, shakeZoom: 10, shakeFreq: 14, shakeStart: "cti", shakeMB: true, adjKind: "adj", adjSingle: false, adjName: "Adjustment", nullName: "Null", nullParent: true, seqMode: 0, seqGapEnd: 0, seqGapCascade: 5, seqOrder: 0, seqRev: false, seqCTI: false, autoFill: false, autoApprox: false, autoAll: true, autoRamp: true, autoFromCTI: false, autoSrc: "dir", autoDir: "", autoCat: "", autoShuffle: false, autoFill2: true };
 function tool(k) { const st = set(); return st[k] === undefined ? toolDefaults[k] : st[k]; }
 const gapKey = () => (tool("seqMode") === 1 ? "seqGapCascade" : "seqGapEnd");
 
@@ -1882,6 +1882,256 @@ function musPlaceView() {
       (r) => `${plural(r.placed, "clip")} placé${r.placed > 1 ? "s" : ""} sur les marqueurs` + (r.clips > r.markers ? ` (${r.clips - r.markers} sans marqueur)` : "")).catch(() => {}) },
   };
 }
+// ============================================================ MUSIQUE : montage auto (seulement si Clip Studio est installé)
+// Kills trouvés par Clip Studio (Lapse), calés à l'image près sur l'apparition de l'entrée dans le killfeed,
+// posés chacun sur un marqueur ♪ (syllabes posées à la main, trous comblés par le tempo), coupés au suivant,
+// puis speed ramp Signature. Voir js/auto.js (calculs) et API.autoInfo / autoCuts / autoEdit (host.jsx).
+S.auto = { cs: undefined, N: null, info: null, res: {}, dres: {}, order: {}, busy: "", err: "" };
+function autoCS() {
+  if (S.auto.cs !== undefined) return S.auto.cs;
+  S.auto.cs = null;
+  try {
+    const nd = window.cep_node, req = nd && nd.require;
+    if (!req || !window.LithAuto) return null;
+    const N = { fs: req("fs"), path: req("path"), cp: req("child_process"), env: (nd.process && nd.process.env) || undefined };
+    const cs = LithAuto.csFind(N, req("os").homedir(), set().csRoot);
+    if (cs) { S.auto.N = N; S.auto.cs = cs; }
+  } catch (e) { }
+  return S.auto.cs;
+}
+const autoFps = () => (S.auto.info && S.auto.info.fps) || S.status.fps || 60;
+const autoIsCut = (m) => m.comp && (m.c === "♪ syllabe" || m.c === "♪ temps");
+const autoIsHand = (m) => !/^♪/.test(m.c || "");
+function autoRefresh(quiet) {
+  return call("autoInfo").then((r) => { S.auto.info = r; S.auto.err = ""; if (S.tab === "music" && S.sel.music === "auto") renderMain(); return r; })
+    .catch((e) => { S.auto.info = null; S.auto.err = e.message; if (!quiet) toast(e.message, true); if (S.tab === "music" && S.sel.music === "auto") renderMain(); });
+}
+// 1) coupes : tes marqueurs (syllabes) + les temps de la musique là où la voix se tait
+async function autoPrepareCuts() {
+  try {
+    const info = await autoRefresh();
+    if (!info) return;
+    // par défaut : uniquement tes marqueurs (montage épuré) ; le tempo ne sert que si « Combler » est activé
+    let syl = info.markers.filter(autoIsHand).map((m) => ({ t: m.t })), cuts;
+    if (tool("autoFill")) {
+      if (!S.mus) { S.auto.busy = "Analyse de la musique…"; renderMain(); await runAnalysis(); S.sel.music = "auto"; }
+      S.auto.busy = ""; if (!S.mus) { renderMain(); return; }
+      const mi = S.mus.info, inMusic = (t) => t >= mi.inPoint - 1e-3 && t <= mi.outPoint + 1e-3;
+      syl = syl.filter((m) => inMusic(m.t));
+      cuts = LithAuto.cutPoints(syl, S.mus.beats.map(audioToComp).filter(inMusic), { gapBeats: 1.25 });
+    } else cuts = syl.map((x) => ({ t: x.t, k: "syllabe" }));
+    if (!cuts.length) { renderMain(); toast("Aucune coupe : pose tes marqueurs (touche * pendant la lecture) là où tu veux couper", true); return; }
+    const n = await call("autoCuts", { cuts });
+    await autoRefresh(true);
+    const ns = cuts.filter((c) => c.k === "syllabe").length;
+    toast(`${plural(n, "coupe")} ♪ : ${plural(ns, "syllabe")} + ${n - ns} sur le tempo`);
+  } catch (e) { S.auto.busy = ""; renderMain(); toast(e.message, true); }
+}
+// Source des clips : tes dossiers triés (un sous-dossier par catégorie : flick, kunai, dash…) ou ta sélection.
+const AUTO_VIDEO = /\.(mp4|mov|mkv|avi)$/i;
+const autoDirMode = () => tool("autoSrc") !== "sel";
+function autoRoot() {
+  const N = S.auto.N; if (!N) return "";
+  const d = tool("autoDir"); if (d) return d;
+  const guess = "D:\\Valorant\\clips crop\\300 fps";
+  try { return N.fs.statSync(guess).isDirectory() ? guess : ""; } catch (e) { return ""; }
+}
+function autoCats() {
+  const N = S.auto.N, root = autoRoot(); if (!N || !root) return [];
+  try {
+    return N.fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory())
+      .map((d) => ({ name: d.name, n: N.fs.readdirSync(N.path.join(root, d.name)).filter((f) => AUTO_VIDEO.test(f)).length }))
+      .filter((c) => c.n > 0).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  } catch (e) { return []; }
+}
+function autoCat(cats) { const c = tool("autoCat"); return cats.some((x) => x.name === c) ? c : (cats[0] ? cats[0].name : ""); }
+// fichiers de la catégorie dans l'ordre du montage : chronologique (nom = date), ou mélangé une fois par session
+function autoFiles(cat) {
+  const N = S.auto.N, dir = N.path.join(autoRoot(), cat);
+  let f = []; try { f = N.fs.readdirSync(dir).filter((x) => AUTO_VIDEO.test(x)).sort().map((x) => N.path.join(dir, x)); } catch (e) { }
+  if (tool("autoShuffle")) {
+    const key = dir + "|" + f.length;
+    if (!S.auto.order[key]) { const o = f.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } S.auto.order[key] = o; }
+    return S.auto.order[key];
+  }
+  return f;
+}
+const autoKeep = (r) => { let ks = r.kills.filter((k) => k.exact || tool("autoApprox")); return tool("autoAll") ? ks : ks.slice(0, 1); };
+// dossier : analyse les clips un par un, juste assez pour remplir les marqueurs de coupe libres
+async function autoFindKillsDir() {
+  const cs = autoCS(), N = S.auto.N;
+  const info = await autoRefresh(); if (!info) return;
+  const cats = autoCats(), cat = autoCat(cats);
+  if (!cat) { toast("Choisis le dossier qui contient tes catégories (flick, kunai…)", true); return; }
+  const from = tool("autoFromCTI") ? info.time - 1e-3 : -1;
+  const need = info.markers.filter(autoIsCut).filter((m) => m.t > from).length;
+  if (!need) { toast("Prépare d'abord les coupes (étape 1) : il faut un marqueur par plan", true); return; }
+  if (N.ffmpeg === undefined) N.ffmpeg = LithAuto.findFfmpeg(N);
+  const cache = LithAuto.csReadCache(N, cs), excl = LithAuto.csExclus(N, cs), files = autoFiles(cat);
+  let got = 0, i = 0;
+  for (const f of files) {
+    if (got >= need) break;
+    i++;
+    let r = S.auto.dres[f];
+    if (!r) {
+      r = S.auto.dres[f] = { name: N.path.basename(f), file: f, kills: [], why: "", from: "" };
+      const ex = LithAuto.operatorReason(N, cs, f, excl);
+      if (ex) r.why = "exclu : " + ex;
+      else try {
+        S.auto.busy = `Kills : clip ${i}/${files.length} (${got}/${need} plans) · ${r.name.slice(0, 34)}`; renderMain();
+        const a = await LithAuto.csAnalyse(N, cs, f, cache);
+        r.from = a.from; r.srcDur = a.duration;
+        r.kills = (await LithAuto.preciseKills(N, f, a, info.fps)).map((k) => ({ t: k.t, src: k.t, lapse: k.lapse, exact: k.exact }));
+        if (!r.kills.length) r.why = "aucun kill trouvé par Clip Studio";
+      } catch (e) { r.why = e.message; }
+    }
+    if (!r.why) got += autoKeep(r).length;
+  }
+  S.auto.busy = ""; renderMain();
+  toast(got >= need ? `${plural(need, "plan")} prêt${need > 1 ? "s" : ""} (${cat})` : `Seulement ${plural(got, "kill")} trouvé${got > 1 ? "s" : ""} dans « ${cat} » pour ${plural(need, "coupe")}`, got < need);
+}
+// 2) kills : Clip Studio (cache ou analyse), puis image exacte dans le killfeed
+async function autoFindKills() {
+  const cs = autoCS(), N = S.auto.N;
+  if (!cs) return;
+  if (autoDirMode()) return autoFindKillsDir();
+  const info = await autoRefresh();
+  if (!info) return;
+  if (!info.clips.length) { toast("Sélectionne tes clips dans la timeline", true); return; }
+  if (N.ffmpeg === undefined) N.ffmpeg = LithAuto.findFfmpeg(N);
+  const cache = LithAuto.csReadCache(N, cs), excl = LithAuto.csExclus(N, cs), fps = info.fps;
+  let i = 0;
+  for (const c of info.clips) {
+    i++;
+    const r = { name: c.name, idx: c.idx, kills: [], why: c.why || "", from: "" };
+    S.auto.res[c.idx] = r;
+    if (!r.why) r.why = LithAuto.operatorReason(N, cs, c.file, excl) ? "exclu : " + LithAuto.operatorReason(N, cs, c.file, excl) : "";
+    if (r.why) continue;
+    try {
+      S.auto.busy = `Kills ${i}/${info.clips.length} : ${c.name.slice(0, 40)}`; renderMain();
+      const a = await LithAuto.csAnalyse(N, cs, c.file, cache);
+      r.from = a.from;
+      const ks = await LithAuto.preciseKills(N, c.file, a, fps);
+      r.kills = ks.map((k) => ({ t: k.t, src: LithAuto.fileToSource(k.t, c), lapse: k.lapse, exact: k.exact }));
+      r.srcDur = c.srcDur; r.srcFps = c.fps; r.file = c.file;
+      if (!r.kills.length) r.why = "aucun kill trouvé par Clip Studio";
+    } catch (e) { r.why = e.message; }
+  }
+  S.auto.busy = ""; renderMain();
+  const all = info.clips.map((c) => S.auto.res[c.idx]), nk = all.reduce((s, r) => s + r.kills.filter((k) => k.exact).length, 0);
+  const na = all.reduce((s, r) => s + r.kills.filter((k) => !k.exact).length, 0);
+  toast(`${plural(nk, "kill")} calé${nk > 1 ? "s" : ""} à l'image` + (na ? ` · ${na} à vérifier` : "") + (all.some((r) => r.why) ? ` · ${all.filter((r) => r.why).length} clip(s) sans kill` : ""));
+}
+// plan : les clips sélectionnés (ordre de la pile), un plan par kill retenu, sur les marqueurs de coupe
+function autoPlan() {
+  const info = S.auto.info; if (!info) return null;
+  const marks = info.markers.filter(autoIsCut).map((m) => m.t);
+  const kills = [];
+  if (autoDirMode()) {
+    const cat = autoCat(autoCats());
+    (cat ? autoFiles(cat) : []).forEach((f) => {
+      const r = S.auto.dres[f]; if (!r || r.why) return;
+      autoKeep(r).forEach((k, j) => kills.push({ id: f + ":" + j, file: f, name: r.name, kill: k.src, srcDur: r.srcDur, exact: k.exact }));
+    });
+  } else info.clips.forEach((c) => {
+    const r = S.auto.res[c.idx]; if (!r || r.why || r.file !== c.file) return;
+    autoKeep(r).forEach((k, j) => kills.push({ id: c.idx + ":" + j, idx: c.idx, name: c.name, kill: k.src, srcDur: c.srcDur, srcFps: c.fps, exact: k.exact }));
+  });
+  const p = LithAuto.planEdit(kills, marks, info.fps, { from: tool("autoFromCTI") ? info.time : null, minFrames: 6 });
+  const byId = {}; kills.forEach((k) => { byId[k.id] = k; });
+  const seen = {};
+  p.items = p.clips.map((x) => {
+    const k = byId[x.id];
+    if (k.file) return { file: k.file, kill: k.kill, start: x.start, end: x.end, name: k.name };
+    const dup = !!seen[k.idx]; seen[k.idx] = true; return { idx: k.idx, kill: k.kill, start: x.start, end: x.end, dup, srcFps: k.srcFps, name: k.name };
+  });
+  p.marks = marks; p.kills = kills;
+  return p;
+}
+async function autoMontage() {
+  const info = await autoRefresh(); if (!info) return;
+  const p = autoPlan();
+  if (!p.marks.length) { toast("Prépare d'abord les coupes (étape 1)", true); return; }
+  if (!p.items.length) { toast(p.kills.length ? "Aucun plan possible : " + (p.skipped[0] ? p.skipped[0].why : "pas assez de marqueurs") : "Trouve d'abord les kills (étape 2)", true); return; }
+  const P = RAMP_PRESETS.sig, ramp = tool("autoRamp") ? { fwSpeed: P.fw, rwPct: P.rwPct, rwSpeed: P.rw, minFrames: tool("rampMin") } : null;
+  try {
+    const r = await run(call("autoEdit", { items: p.items, ramp, fill: !!tool("autoFill2"), bin: "Montage auto · " + (autoDirMode() ? autoCat(autoCats()) : "clips") }));
+    S.auto.res = {}; // les calques ont bougé : on repart de zéro pour la prochaine sélection (les kills des dossiers restent en mémoire)
+    await autoRefresh(true);
+    const sk = (r.skipped || []).concat(p.skipped.map((x) => ({ name: x.id, why: x.why })));
+    toast(`${plural(r.done, "plan")} monté${r.done > 1 ? "s" : ""}` + (ramp ? ` · speed ramp sur ${r.ramped}` : "") + (sk.length ? ` · ${sk.length} ignoré(s) : ${sk[0].why}` : ""), !r.done);
+  } catch (e) { }
+}
+function autoPreview() {
+  const info = S.auto.info;
+  if (S.auto.busy) return [h("div", { class: "empty" }, S.auto.busy)];
+  if (!info) return [h("div", { class: "empty" }, S.auto.err || "Lecture de la comp…")];
+  const p = autoPlan(), marks = p.marks, items = p.items;
+  if (!marks.length && !items.length) return [h("div", { class: "empty" }, "1. Pose tes marqueurs et prépare les coupes  ·  2. Choisis la catégorie et trouve les kills  ·  3. Monte.\nL'aperçu du montage s'affiche ici.")];
+  const t0 = Math.min(...marks.concat(items.map((x) => x.start))), t1 = Math.max(...marks.concat(items.map((x) => x.end)));
+  const span = Math.max(0.5, Math.min(t1 - t0, 12)), X = (t) => ((t - t0) / span * 100);
+  const cuts = info.markers.filter(autoIsCut).filter((m) => m.t <= t0 + span);
+  const tl = h("div", { class: "tl" });
+  tl.append(h("div", { class: "lane" }, h("span", { class: "lname" }, "Coupes ♪"), h("div", { class: "track2" },
+    cuts.map((m) => h("span", { class: "mk" + (m.c === "♪ syllabe" ? " on" : ""), style: { left: X(m.t) + "%" } })))));
+  items.filter((x) => x.start <= t0 + span).slice(0, 6).forEach((x, i) => tl.append(h("div", { class: "lane" }, h("span", { class: "lname" }, `Plan ${i + 1}`),
+    h("div", { class: "track2" }, h("div", { class: "bar" + (i === 0 ? " blue" : ""), style: { left: X(x.start) + "%", width: Math.max(1, X(x.end) - X(x.start)) + "%" }, title: x.name }, `${Math.round((x.end - x.start) * info.fps)} im.`)))));
+  tl.append(h("div", { class: "ruler" }));
+  const ns = info.markers.filter((m) => m.c === "♪ syllabe").length;
+  return [h("span", { class: "chip" }, `${plural(items.length, "plan")} · ${ns} syllabes (rouge) · ${marks.length - ns} temps · kill sur chaque coupe`), tl];
+}
+function autoView() {
+  const cs = autoCS(), info = S.auto.info;
+  if (!info && !S.auto.err && !S.auto.busy && !S.auto.loading) { S.auto.loading = true; autoRefresh(true).then(() => { S.auto.loading = false; }); }
+  const hand = info ? info.markers.filter(autoIsHand).length : 0, cutsN = info ? info.markers.filter(autoIsCut).length : 0;
+  const clips = info ? info.clips : [], dirMode = autoDirMode();
+  const cats = dirMode ? autoCats() : [], cat = dirMode ? autoCat(cats) : "", root = dirMode ? autoRoot() : "";
+  const list = h("div", { class: "autolist" });
+  const killTxt = (r) => { const ex = r.kills.filter((k) => k.exact).length, ap = r.kills.length - ex;
+    return `${plural(ex, "kill")} à l'image` + (ap ? ` · ${ap} à vérifier ⚠` : "") + " · " + r.kills.map((k) => (k.exact ? "" : "⚠") + k.src.toFixed(2) + " s").join(", "); };
+  if (dirMode) {
+    const done = cat ? autoFiles(cat).filter((f) => S.auto.dres[f]) : [];
+    done.forEach((f) => { const r = S.auto.dres[f], ok = !r.why && r.kills.some((k) => k.exact);
+      list.append(h("div", { class: "autorow" + (ok ? " ok" : " warn") }, h("span", { class: "n" }, r.name), h("span", { class: "s" }, r.why || killTxt(r)))); });
+    if (!done.length) list.append(h("div", { class: "hint" }, !root ? "Choisis le dossier qui contient tes catégories." : cat ? `« Trouver les kills » analyse les clips de « ${cat} » un par un, juste assez pour remplir tes coupes (20 à 35 s par clip la première fois, ensuite c'est instantané).` : "Aucun sous-dossier avec des vidéos ici."));
+  } else clips.forEach((c) => {
+    const r = S.auto.res[c.idx], ok = r && !r.why && r.file === c.file;
+    const ex = ok ? r.kills.filter((k) => k.exact).length : 0, ap = ok ? r.kills.length - ex : 0;
+    const st = !r ? (c.why || "pas encore cherché") : r.why ? r.why
+      : `${plural(ex, "kill")} à l'image` + (ap ? ` · ${ap} à vérifier ⚠` : "") + " · " + r.kills.map((k) => (k.exact ? "" : "⚠") + k.src.toFixed(2) + " s").join(", ");
+    list.append(h("div", { class: "autorow" + (ok && ex ? " ok" : r && (r.why || !ex) ? " warn" : "") }, h("span", { class: "n" }, c.name), h("span", { class: "s" }, st)));
+  });
+  if (!dirMode && !clips.length) list.append(h("div", { class: "hint" }, "Sélectionne tes clips dans la timeline (dans l'ordre de la pile : le clip du haut passe en premier), puis « Relire »."));
+  const p = info ? autoPlan() : null;
+  return {
+    title: "Montage auto",
+    head: [h("button", { class: "pill", onclick: () => autoRefresh(), "data-tip": "Relire la sélection et les marqueurs de la comp" }, lbl("Relire", "↻"))],
+    previewKey: JSON.stringify(["auto", S.auto.busy, info && info.markers.length, info && info.clips.map((c) => c.idx), Object.keys(S.auto.res).length, Object.keys(S.auto.dres).length, tool("autoSrc"), tool("autoCat"), tool("autoShuffle"), tool("autoApprox"), tool("autoAll"), tool("autoFromCTI"), info && info.time]),
+    preview: autoPreview,
+    body: [
+      card(row(h("span", { class: "label" }, h("b", null, "1. Coupes"), h("span", { class: "hint" }, ` · ${plural(hand, "marqueur")} de syllabe · ${plural(cutsN, "coupe")} ♪`)),
+               h("button", { class: "btn ghost", disabled: !!S.auto.busy || !S.status.comp, onclick: autoPrepareCuts }, lbl("Préparer les coupes", "Coupes"))),
+           row(h("span", { class: "label" }, "Combler les silences avec le tempo"), sw(!!tool("autoFill"), (v) => setTool("autoFill", v))),
+           h("div", { class: "hint" }, "Pose un marqueur là où tu veux chaque coupe : pendant la lecture (barre d'espace), appuie sur * du pavé numérique sur la syllabe choisie. Un marqueur = une coupe = un kill : 4 marqueurs, 4 plans. Les marqueurs de l'analyse musicale (♪ DROP, ♪ fort…) ne sont jamais utilisés. « Combler » (désactivé par défaut) ajoute en plus une coupe sur chaque temps de la musique là où tu n'as rien posé : beaucoup plus de coupes.")),
+      card(row(h("span", { class: "label" }, h("b", null, "2. Clips et kills")),
+               h("button", { class: "btn ghost", disabled: !!S.auto.busy || (dirMode ? !cat : !clips.length), onclick: autoFindKills }, lbl("Trouver les kills", "Kills"))),
+           row(h("span", { class: "label" }, "Clips"), seg([["dir", "Dossier trié"], ["sel", "Ma sélection"]], dirMode ? "dir" : "sel", (v) => { setTool("autoSrc", v); renderMain(); })),
+           dirMode ? row(h("span", { class: "label" }, "Dossier"), h("button", { class: "pill sm", "data-tip": root || "", onclick: () => call("pickClipFolder", { folder: root }).then((d) => { if (d) { setTool("autoDir", d); setTool("autoCat", ""); renderMain(); } }).catch((e) => toast(e.message, true)) }, root ? root.split(/[\\/]/).slice(-2).join("\\") : "Choisir…")) : null,
+           dirMode && cats.length ? h("div", { class: "row wrap autocats" }, h("span", { class: "label" }, "Catégorie"), seg(cats.map((c) => [c.name, `${c.name} (${c.n})`]), cat, (v) => { setTool("autoCat", v); renderMain(); })) : null,
+           dirMode ? row(h("span", { class: "label" }, "Ordre des clips au hasard (sinon chronologique)"), sw(!!tool("autoShuffle"), (v) => { setTool("autoShuffle", v); S.auto.order = {}; renderMain(); })) : null,
+           list,
+           row(h("span", { class: "label" }, "Un plan par kill (sinon le 1er kill du clip)"), sw(!!tool("autoAll"), (v) => { setTool("autoAll", v); renderMain(); })),
+           row(h("span", { class: "label" }, "Utiliser aussi les kills à vérifier ⚠"), sw(!!tool("autoApprox"), (v) => { setTool("autoApprox", v); renderMain(); })),
+           h("div", { class: "hint" }, "Tes catégories = les sous-dossiers (flick, kunai, dash…) : LithFX ne monte que les clips que tu as triés. Clip Studio donne l'instant du kill à 0,1 s près ; LithFX retrouve ensuite l'image exacte où ton entrée apparaît dans le killfeed. ⚠ = entrée pas retrouvée (instant de Clip Studio moins 5 images) : pas utilisé sauf si tu l'actives. Les clips de la liste d'exclusion de Clip Studio (Operator) sont ignorés.")),
+      card(row(h("span", { class: "label" }, h("b", null, "3. Monter"))),
+           row(h("span", { class: "label" }, "Speed ramp Signature (aller, arrêt, retour)"), sw(!!tool("autoRamp"), (v) => setTool("autoRamp", v))),
+           row(h("span", { class: "label" }, "Clips en plein écran (comme Ctrl+Alt+F)"), sw(!!tool("autoFill2"), (v) => setTool("autoFill2", v))),
+           row(h("span", { class: "label" }, "À partir de l'indicateur de temps"), sw(!!tool("autoFromCTI"), (v) => { setTool("autoFromCTI", v); renderMain(); })),
+           h("div", { class: "hint" }, "Chaque kill tombe pile sur un marqueur ♪ (image du kill = image de la coupe) et le plan s'arrête au marqueur suivant. Un clip à plusieurs kills est dupliqué (un plan par kill). Si la vidéo après le kill est trop courte, le plan s'arrête plus tôt. Un seul Ctrl+Z annule tout.")),
+    ],
+    primary: { label: S.auto.busy ? "Patiente…" : p && p.items.length ? `Monter ${plural(p.items.length, "plan")}` : "Monter", disabled: !!S.auto.busy || !p || !p.items.length, run: autoMontage },
+  };
+}
 // ============================================================ MUSIQUE : bibliothèque de sons (dossier → comp en un clic)
 S.snd = { folder: "", files: null, sel: "", seen: 0, busy: false, err: "" };
 let sndAudio = null, sndPlaying = "";
@@ -1960,15 +2210,16 @@ setInterval(() => { if (S.tab === "music" && S.sel.music === "lib" && S.snd.file
 
 VIEWS.music = {
   head: "Musique",
-  count: () => 3,
+  count: () => (autoCS() ? 4 : 3),
   search: false,
   list() {
     return [group("Musique"),
       item({ t: "Mes sons", s: "Ton dossier de sons → la comp en un clic", on: S.sel.music === "lib", onclick: () => { S.sel.music = "lib"; render(); } }),
       item({ t: "Analyse et marqueurs", s: S.mus ? `${S.mus.bpm} BPM · ${plural(musEvents().drops.length, "drop")}` : "Drops, temps forts, BPM", on: S.sel.music === "analyze", onclick: () => { S.sel.music = "analyze"; render(); } }),
-      item({ t: "Placer les clips", s: "Un clip par marqueur, coupé au suivant", on: S.sel.music === "place", onclick: () => { S.sel.music = "place"; render(); } })];
+      item({ t: "Placer les clips", s: "Un clip par marqueur, coupé au suivant", on: S.sel.music === "place", onclick: () => { S.sel.music = "place"; render(); } }),
+      autoCS() ? item({ t: "Montage auto", s: "Kills de Clip Studio calés sur tes coupes", on: S.sel.music === "auto", onclick: () => { S.sel.music = "auto"; S.auto.info = null; S.auto.err = ""; render(); } }) : null].filter(Boolean);
   },
-  main() { return S.sel.music === "place" ? musPlaceView() : S.sel.music === "lib" ? musLibView() : musAnalyzeView(); },
+  main() { return S.sel.music === "auto" && autoCS() ? autoView() : S.sel.music === "place" ? musPlaceView() : S.sel.music === "lib" ? musLibView() : musAnalyzeView(); },
 };
 
 // ============================================================ mises à jour (GitHub)

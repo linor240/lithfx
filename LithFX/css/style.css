@@ -736,3 +736,12 @@ html[data-theme="lit"] .sndplay.on, html[data-theme="lit"] .sndnew { background:
 html[data-theme="lit"] .rbar { background: linear-gradient(180deg, #ff3ea5, #b4237a); }
 html[data-theme="lit"] .rbar.neg { background: #8a8a96; }
 html[data-theme="lit"] .rlab.neg { color: #a0a0ab; }
+
+/* Musique > Montage auto : liste des clips et de leurs kills */
+.autolist { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow: auto; }
+.autorow { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 9px; background: rgba(255,255,255,.03); border-left: 3px solid var(--line-2); }
+.autorow.ok { border-left-color: var(--green); }
+.autorow.warn { border-left-color: var(--orange); }
+.autorow .n { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.autorow .s { font-size: 11.5px; color: var(--text-3); }
+.autocats .seg { flex-wrap: wrap; max-width: 100%; }

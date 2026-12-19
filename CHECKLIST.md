@@ -116,6 +116,15 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.30** Un clip de 7 images est ignoré avec un message ; un clip « étiré » ou une image fixe aussi.
 - [ ] **7.31** Ralenti et Punchy donnent un résultat visiblement différent. Ctrl+Z annule tout en une fois.
 
+## 7 septies. Montage auto (PC avec Clip Studio seulement)
+- [ ] **7.32** Sans Clip Studio, Musique ne montre pas « Montage auto ». Avec, l'entrée apparaît (à vérifier à l'écran, sur ton PC et chez un pote).
+- [x] **7.33** 4 à 6 marqueurs posés avec * > « Préparer les coupes » : autant de `♪ syllabe`, aucun `♪ temps` (option désactivée). Testé dans AE le 19/12.
+- [x] **7.34** Dossier trié « kunai » > Trouver les kills > Monter : un plan par marqueur, le dernier compris, l'image de la coupe montre l'apparition de mon entrée dans le killfeed. Testé dans AE le 19/12 (6 kunais, 6 flicks/dash).
+- [x] **7.35** Clip trop court pour aller au marqueur suivant : la fin est ralentie, pas de trou noir.
+- [x] **7.36** Clips en plein écran comme Ctrl+Alt+F (1280×960 → 150 × 112,5 %). Speed ramp Signature sur chaque plan.
+- [x] **7.37** Un seul Ctrl+Z annule tout le montage (doubles et imports compris), les marqueurs ♪ restent.
+- [ ] **7.38** Parcours complet depuis le panneau lui-même (boutons, liste des clips, toasts) : vérifié par les fonctions, pas encore à l'écran.
+
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.
 - [ ] **8.2** Panneau ancré en bas : Appliquer reste visible.

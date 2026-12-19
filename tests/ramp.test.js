@@ -4,8 +4,8 @@ global.$={global:global,os:"Windows"}; global.Folder=function(p){this.fsName=p;}
 global.File=function(p){this.fsName=p;}; global.KeyframeInterpolationType={LINEAR:6612,BEZIER:6613,HOLD:6614};
 global.KeyframeEase=function(s,i){this.speed=s;this.influence=i;};
 class Prop{constructor(){this.keys=[];this.val=0;}get numKeys(){return this.keys.length}
-  setValueAtTime(t,v){const k=this.keys.findIndex(k=>Math.abs(k.t-t)<1e-6);if(k>=0)this.keys[k].v=v;else{this.keys.push({t,v,ii:6613,oi:6613});this.keys.sort((a,b)=>a.t-b.t);}}
-  removeKey(i){this.keys.splice(i-1,1)} nearestKeyIndex(t){let b=1,d=1e9;this.keys.forEach((k,i)=>{if(Math.abs(k.t-t)<d){d=Math.abs(k.t-t);b=i+1}});return b}
+  setValueAtTime(t,v){if(this.hidden&&this.hidden())throw new Error("property hidden");const k=this.keys.findIndex(k=>Math.abs(k.t-t)<1e-6);if(k>=0)this.keys[k].v=v;else{this.keys.push({t,v,ii:6613,oi:6613});this.keys.sort((a,b)=>a.t-b.t);}}
+  removeKey(i){this.keys.splice(i-1,1);if(!this.keys.length&&this.onEmpty)this.onEmpty();} keyTime(i){return this.keys[i-1].t} nearestKeyIndex(t){let b=1,d=1e9;this.keys.forEach((k,i)=>{if(Math.abs(k.t-t)<d){d=Math.abs(k.t-t);b=i+1}});return b}
   valueAtTime(t){return this.keys.length?this.keys[0].v:this.val} setTemporalContinuousAtKey(){} setTemporalAutoBezierAtKey(){}
   setInterpolationTypeAtKey(i,a,b){if(![6612,6613,6614].includes(a)||![6612,6613,6614].includes(b))throw new Error("bad interp");this.keys[i-1].ii=a;this.keys[i-1].oi=b;}
   setTemporalEaseAtKey(i,a,b){if(!(a[0] instanceof KeyframeEase&&b[0] instanceof KeyframeEase)||a.length!==1||b.length!==1)throw new Error("bad ease");this.keys[i-1].ei=a[0];this.keys[i-1].eo=b[0];}}
@@ -15,6 +15,8 @@ function layer(name,inP,outP,start,srcDur,opts={}){const L=Object.create(AVLayer
    source:Object.assign(Object.create(FootageItem.prototype),{duration:srcDur,frameRate:300,mainSource:{isStill:false}}),
    property:(n)=>tr, sourceTime:(t)=>t-L.startTime},opts);
   Object.defineProperty(L,"timeRemapEnabled",{get:()=>L._tr,set:(v)=>{L._tr=v;if(v){tr.setValueAtTime(L.startTime,0);tr.setValueAtTime(L.startTime+srcDur,srcDur);}}});
+  // comme dans AE : propriété cachée sans Time Remap, et retirer la dernière clé désactive le Time Remap
+  tr.hidden=()=>!L._tr; tr.onEmpty=()=>{L._tr=false;};
   L._prop=tr;return L;}
 const c=Object.create(CompItem.prototype);c.frameRate=60;
 const A=layer("clip A 24f",10,10.4,9.2,1.8), B=layer("clip B 7f",10.4,10.5167,10,1.2), C=layer("photo",11,11.5,11,5,{source:Object.assign(Object.create(FootageItem.prototype),{duration:5,mainSource:{isStill:true}})}),

@@ -845,43 +845,195 @@
         ] };
     }
     API.rampPlan = function (a) { return rampPlan(a); };
+    // pose le ramp sur un calque ; renvoie "" ou la raison pour laquelle il est ignoré
+    var RAMP_IT = null;
+    function rampLayer(L, a, fps) {
+        if (!RAMP_IT) RAMP_IT = { lin: KeyframeInterpolationType.LINEAR, bez: KeyframeInterpolationType.BEZIER };
+        if (!(L instanceof AVLayer) || !L.source || !L.hasVideo) return "pas un clip vidéo";
+        if (L.source instanceof FootageItem && L.source.mainSource && L.source.mainSource.isStill) return "image fixe";
+        if (!L.canSetTimeRemapEnabled) return "Time Remap impossible sur ce calque";
+        if (Math.abs(L.stretch - 100) > 0.01) return "étirement à " + Math.round(L.stretch) + " % (remets-le à 100 %)";
+        var I = L.inPoint, O = L.outPoint, p = L.property("ADBE Time Remapping"), s0;
+        if (L.timeRemapEnabled) s0 = p.valueAtTime(I, false);
+        else { try { s0 = L.sourceTime(I); } catch (e) { s0 = I - L.startTime; } }
+        var srcFps = 0; try { srcFps = L.source.frameRate; } catch (e) { }
+        var plan = rampPlan({ n: (O - I) * fps, fps: fps, s0: s0, srcDur: L.source.duration, srcFps: srcFps,
+                              fwSpeed: a.fwSpeed, rwPct: a.rwPct, rwSpeed: a.rwSpeed, minFrames: a.minFrames });
+        if (plan.skip) return plan.skip;
+        if (!L.timeRemapEnabled) L.timeRemapEnabled = true;
+        p = L.property("ADBE Time Remapping");
+        // nouvelles clés d'abord, anciennes retirées ensuite : dans AE, supprimer la dernière clé du Time Remap le désactive
+        var idx = [], k, j2, old = [], keep;
+        for (k = 1; k <= p.numKeys; k++) old.push(p.keyTime(k));
+        for (k = 0; k < plan.keys.length; k++) p.setValueAtTime(I + plan.keys[k].f / fps, plan.keys[k].v);
+        for (k = old.length - 1; k >= 0; k--) {
+            keep = false;
+            for (j2 = 0; j2 < plan.keys.length; j2++) if (Math.abs(I + plan.keys[j2].f / fps - old[k]) < 1e-6) keep = true;
+            if (keep) continue;
+            j2 = p.nearestKeyIndex(old[k]);
+            if (Math.abs(p.keyTime(j2) - old[k]) < 1e-6) p.removeKey(j2);
+        }
+        for (k = 0; k < plan.keys.length; k++) idx.push(p.nearestKeyIndex(I + plan.keys[k].f / fps));
+        for (k = 0; k < plan.keys.length; k++) {
+            var K = plan.keys[k], j = idx[k];
+            try { p.setTemporalContinuousAtKey(j, false); p.setTemporalAutoBezierAtKey(j, false); } catch (e) { }
+            p.setInterpolationTypeAtKey(j, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
+            p.setTemporalEaseAtKey(j, [new KeyframeEase(K.inE[0], K.inE[1])], [new KeyframeEase(K.outE[0], K.outE[1])]);
+            p.setInterpolationTypeAtKey(j, RAMP_IT[K.inI], RAMP_IT[K.outI]);
+        }
+        if (L.outPoint !== O) L.outPoint = O;
+        if (L.inPoint !== I) L.inPoint = I;
+        return "";
+    }
     API.speedRamp = function (a) {
         var c = comp(), layers = selection(c), fps = c.frameRate, done = 0, skipped = [];
-        var IT = { lin: KeyframeInterpolationType.LINEAR, bez: KeyframeInterpolationType.BEZIER };
         return undo("Speed ramp", function () {
             for (var i = 0; i < layers.length; i++) {
-                var L = layers[i], why = "";
-                try {
-                    if (!(L instanceof AVLayer) || !L.source || !L.hasVideo) why = "pas un clip vidéo";
-                    else if (L.source instanceof FootageItem && L.source.mainSource && L.source.mainSource.isStill) why = "image fixe";
-                    else if (!L.canSetTimeRemapEnabled) why = "Time Remap impossible sur ce calque";
-                    else if (Math.abs(L.stretch - 100) > 0.01) why = "étirement à " + Math.round(L.stretch) + " % (remets-le à 100 %)";
-                    if (why) { skipped.push({ name: L.name, why: why }); continue; }
-                    var I = L.inPoint, O = L.outPoint, p = L.property("ADBE Time Remapping"), s0;
-                    if (L.timeRemapEnabled) s0 = p.valueAtTime(I, false);
-                    else { try { s0 = L.sourceTime(I); } catch (e) { s0 = I - L.startTime; } }
-                    var srcFps = 0; try { srcFps = L.source.frameRate; } catch (e) { }
-                    var plan = rampPlan({ n: (O - I) * fps, fps: fps, s0: s0, srcDur: L.source.duration, srcFps: srcFps,
-                                          fwSpeed: a.fwSpeed, rwPct: a.rwPct, rwSpeed: a.rwSpeed, minFrames: a.minFrames });
-                    if (plan.skip) { skipped.push({ name: L.name, why: plan.skip }); continue; }
-                    if (!L.timeRemapEnabled) L.timeRemapEnabled = true;
-                    while (p.numKeys > 0) p.removeKey(1);
-                    var idx = [], k;
-                    for (k = 0; k < plan.keys.length; k++) p.setValueAtTime(I + plan.keys[k].f / fps, plan.keys[k].v);
-                    for (k = 0; k < plan.keys.length; k++) idx.push(p.nearestKeyIndex(I + plan.keys[k].f / fps));
-                    for (k = 0; k < plan.keys.length; k++) {
-                        var K = plan.keys[k], j = idx[k];
-                        try { p.setTemporalContinuousAtKey(j, false); p.setTemporalAutoBezierAtKey(j, false); } catch (e) { }
-                        p.setInterpolationTypeAtKey(j, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
-                        p.setTemporalEaseAtKey(j, [new KeyframeEase(K.inE[0], K.inE[1])], [new KeyframeEase(K.outE[0], K.outE[1])]);
-                        p.setInterpolationTypeAtKey(j, IT[K.inI], IT[K.outI]);
-                    }
-                    if (L.outPoint !== O) L.outPoint = O;
-                    if (L.inPoint !== I) L.inPoint = I;
-                    done++;
-                } catch (e) { skipped.push({ name: L.name, why: String(e.message || e) }); }
+                var why;
+                try { why = rampLayer(layers[i], a, fps); } catch (e) { why = String(e.message || e); }
+                if (why) skipped.push({ name: layers[i].name, why: why }); else done++;
             }
             return { done: done, skipped: skipped };
+        });
+    };
+
+    // ------------------------------------------------------------------ montage auto (avec Clip Studio)
+    // Clips sélectionnés : fichier, durée et cadence de la source (pour convertir l'instant du kill du fichier
+    // en temps source After Effects), plus les marqueurs de la comp.
+    function srcInfo(L) {
+        var o = { idx: L.index, name: L.name, id: 0 };
+        try { o.id = L.id; } catch (e) { }
+        if (!(L instanceof AVLayer) || !L.source || !L.hasVideo) { o.why = "pas un clip vidéo"; return o; }
+        var src = L.source, ms = src.mainSource;
+        if (!(src instanceof FootageItem) || !ms || !ms.file) { o.why = "pas un fichier vidéo (précomp ?)"; return o; }
+        if (ms.isStill) { o.why = "image fixe"; return o; }
+        o.file = ms.file.fsName; o.srcDur = src.duration; o.fps = src.frameRate;
+        try { o.nativeFps = ms.nativeFrameRate; o.conformFps = ms.conformFrameRate; } catch (e) { }
+        o.stretch = L.stretch; o.remap = L.timeRemapEnabled;
+        if (!ms.file.exists) o.why = "fichier introuvable";
+        else if (Math.abs(L.stretch - 100) > 0.01) o.why = "étirement à " + Math.round(L.stretch) + " % (remets-le à 100 %)";
+        return o;
+    }
+    function compMarkers(c) {
+        var mp = c.markerProperty, out = [], i, j;
+        for (i = 1; i <= mp.numKeys; i++) out.push({ t: mp.keyTime(i), c: mp.keyValue(i).comment, comp: true });
+        // marqueurs posés sur le calque de la musique (touche * pendant la lecture, calque sélectionné)
+        for (i = 1; i <= c.numLayers; i++) {
+            var L = c.layer(i);
+            if (!isAudioLayer(L) || L.hasVideo) continue;
+            var lm = L.property("ADBE Marker");
+            for (j = 1; lm && j <= lm.numKeys; j++) out.push({ t: lm.keyTime(j), c: lm.keyValue(j).comment, layer: L.name });
+        }
+        return out;
+    }
+    API.autoInfo = function () {
+        var c = comp(), s = c.selectedLayers, clips = [];
+        for (var i = 0; i < s.length; i++) clips.push(srcInfo(s[i]));
+        clips.sort(function (x, y) { return x.idx - y.idx; });
+        return { fps: c.frameRate, time: c.time, dur: c.duration, markers: compMarkers(c), clips: clips };
+    };
+    // coupes : remplace les marqueurs « ♪ syllabe » et « ♪ temps » (les autres ♪ — DROP, fort… — restent)
+    API.autoCuts = function (a) {
+        var c = comp();
+        return undo("Coupes du montage auto", function () {
+            var mp = c.markerProperty, i, fr = c.frameDuration, n = 0;
+            for (i = mp.numKeys; i >= 1; i--) {
+                var cm = mp.keyValue(i).comment;
+                if (cm === MK + "syllabe" || cm === MK + "temps") mp.removeKey(i);
+            }
+            for (i = 0; i < a.cuts.length; i++) {
+                var t = Math.round(a.cuts[i].t / fr) * fr;
+                if (t < 0 || t > c.duration) continue;
+                var mv = new MarkerValue(MK + a.cuts[i].k);
+                try { mv.label = a.cuts[i].k === "syllabe" ? 13 : 16; } catch (e) { }
+                mp.setValueAtTime(t, mv); n++;
+            }
+            return n;
+        });
+    };
+    // items : [{idx, kill (temps source AE, s), start, end (temps comp), dup}] ; ramp : réglages ou null
+    // clip venu d'un dossier trié : métrage déjà dans le projet (même fichier) ou importé dans le chutier « Montage auto »
+    function footageFor(path, binName) {
+        var p = app.project, f = File(path), i, it, bin = null, want = String(f.fsName).toLowerCase();
+        if (!f.exists) throw new Error("fichier introuvable : " + path);
+        for (i = 1; i <= p.numItems; i++) {
+            it = p.item(i);
+            try { if (it instanceof FootageItem && it.mainSource && it.mainSource.file && String(it.mainSource.file.fsName).toLowerCase() === want) return it; } catch (e) { }
+        }
+        it = p.importFile(new ImportOptions(f));
+        for (i = 1; i <= p.numItems && !bin; i++) if (p.item(i) instanceof FolderItem && p.item(i).name === binName) bin = p.item(i);
+        if (!bin) bin = p.items.addFolder(binName);
+        it.parentFolder = bin;
+        return it;
+    }
+    // le clip remplit exactement la comp, comme Calque > Transformer > Adapter à la comp (Ctrl+Alt+F) : étiré en
+    // largeur et en hauteur, centré, rien ne déborde
+    function fillComp(L, c) {
+        var w = L.source.width * (L.source.pixelAspect || 1), h = L.source.height, tr = L.property("ADBE Transform Group");
+        if (!w || !h) return;
+        var sx = c.width * (c.pixelAspect || 1) / w * 100, sy = c.height / h * 100;
+        var ps = tr.property("ADBE Scale"), pp = tr.property("ADBE Position"), pa = tr.property("ADBE Anchor Point");
+        if (ps.numKeys || pp.numKeys || pa.numKeys) return; // animé par toi : on n'y touche pas
+        pa.setValue([L.source.width / 2, L.source.height / 2].concat(pa.value.length > 2 ? [0] : []));
+        pp.setValue([c.width / 2, c.height / 2].concat(pp.value.length > 2 ? [0] : []));
+        ps.setValue([sx, sy].concat(ps.value.length > 2 ? [100] : []));
+    }
+    // Time Remap linéaire : instant du kill à la coupe, dernière image de la vidéo au marqueur suivant
+    function slowTail(L, t0, t1, v0, v1) {
+        var p = L.property("ADBE Time Remapping"), old = [], k, j;
+        for (k = 1; k <= p.numKeys; k++) old.push(p.keyTime(k));
+        p.setValueAtTime(t0, v0); p.setValueAtTime(t1, v1);
+        for (k = old.length - 1; k >= 0; k--) {
+            if (Math.abs(old[k] - t0) < 1e-6 || Math.abs(old[k] - t1) < 1e-6) continue;
+            j = p.nearestKeyIndex(old[k]);
+            if (Math.abs(p.keyTime(j) - old[k]) < 1e-6) p.removeKey(j);
+        }
+        for (k = 1; k <= p.numKeys; k++) p.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+    }
+    API.pickClipFolder = function (a) {
+        var start = Folder(a && a.folder ? a.folder : Folder.myDocuments.fsName);
+        var f = start.selectDlg("Choisis le dossier qui contient tes catégories (flick, kunai, dash…)");
+        return f ? f.fsName : "";
+    };
+    API.autoEdit = function (a) {
+        var c = comp(), fps = c.frameRate, done = 0, ramped = 0, skipped = [];
+        var byIdx = {}, i;
+        for (i = 1; i <= c.numLayers; i++) byIdx[i] = c.layer(i);
+        return undo("Montage auto", function () {
+            for (i = 0; i < a.items.length; i++) {
+                var it = a.items[i], L = it.file ? null : byIdx[it.idx];
+                try {
+                    if (it.file) {
+                        L = c.layers.add(footageFor(it.file, a.bin || "Montage auto"));
+                        if (L.timeRemapEnabled) L.timeRemapEnabled = false;
+                        if (!it.srcFps) try { it.srcFps = L.source.frameRate; } catch (e) { }
+                    }
+                    if (!L) { skipped.push({ name: "calque " + it.idx, why: "introuvable" }); continue; }
+                    if (it.dup && !it.file) L = L.duplicate();
+                    var locked = L.locked; if (locked) L.locked = false;
+                    if (L.timeRemapEnabled) L.timeRemapEnabled = false;
+                    // le kill (première image où son entrée est dans le killfeed) tombe pile sur la coupe ;
+                    // un quart d'image source de marge pour ne pas afficher l'image d'avant
+                    var eps = 0.25 / Math.max(fps, it.srcFps || fps);
+                    // dans AE, changer le point d'entrée décale aussi la sortie (durée gardée) : entrée d'abord, sortie en dernier
+                    L.startTime = it.start - it.kill - eps;
+                    // pas assez de vidéo jusqu'au marqueur suivant : Time Remap avant d'allonger (sinon AE coupe le
+                    // calque à la fin de sa vidéo), la fin est ralentie par le ramp ou, sans ramp, en vitesse constante
+                    var srcEnd = L.startTime + L.source.duration, stretch = it.end > srcEnd - 1e-6;
+                    if (stretch) L.timeRemapEnabled = true;
+                    L.inPoint = it.start;
+                    L.outPoint = it.end;
+                    if (a.fill) fillComp(L, c);
+                    if (stretch && !a.ramp) slowTail(L, it.start, it.end, it.kill + eps, L.source.duration - 1 / Math.max(fps, it.srcFps || fps));
+                    done++;
+                    if (a.ramp) {
+                        var why = rampLayer(L, a.ramp, fps);
+                        if (why) skipped.push({ name: L.name, why: "speed ramp : " + why }); else ramped++;
+                    }
+                    if (locked) L.locked = true;
+                } catch (e) { skipped.push({ name: L ? L.name : "?", why: String(e.message || e) }); }
+            }
+            return { done: done, ramped: ramped, skipped: skipped };
         });
     };
 

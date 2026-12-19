@@ -21,3 +21,5 @@ jobs:
         run: node -e "new Function(require('fs').readFileSync('LithFX/js/main.js','utf8'))"
       - name: Tests (speed ramp)
         run: node tests/ramp.test.js
+      - name: Tests (montage auto)
+        run: node tests/auto.test.js

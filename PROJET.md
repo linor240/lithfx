@@ -221,7 +221,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 - [ ] **Projet « montage auto »** (analyse de mon style : [[ANALYSE-EDITS]]) (gros chantier, objectif : zéro erreur bête). Étapes, chacune validée avant la suivante :
   1. ~~Exporter la structure de 3 ou 4 de mes meilleurs edits et les envoyer à Claude.~~ Fait le 19/12 (Minecraft, Under Arrest, Ainsi bas la vida). Voir [[ANALYSE-EDITS]].
   2. Lui envoyer 5 à 10 clips Valo (différentes armes, un skin avec un son de kill spécial) et 2 ou 3 musiques.
-  3. Détection des kills : apprentissage du son de kill à partir d'un exemple, puis mesure des kills trouvés, ratés et inventés.
+  3. Détection des kills **propre à LithFX** (sans Python ni autre appli, pour que mes potes l'aient aussi), **inspirée de la détection de Clip Studio / Lapse** (`~\Code\clip-studio`, sur mon PC). Les résultats de Clip Studio servent de **référence de test** : écarts en images, kills ratés et faux kills. À faire dans une session locale (Clip Studio n'est pas sur GitHub).
   4. Kill calé sur un drop ou un temps fort, puis speed ramps, puis impacts, puis montage complet.
   5. Garde-fous : travail dans une copie de la comp, aperçu avant d'appliquer, un seul Ctrl+Z, tests automatiques sur mes fichiers.
 - [ ] Idée non faite, proposée en option : afficher ma playlist Spotify dans le panneau (titres seulement) avec un ✓ pour les morceaux déjà présents dans mon dossier de sons.

@@ -214,8 +214,8 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
   - Mes sons (import et écoute ▶)
   - Exporter (modèle ProRes trouvé, son présent)
 - [ ] Tester sur le PC d'un ami (installation depuis zéro).
-- [ ] **Projet « montage auto »** (gros chantier, objectif : zéro erreur bête). Étapes, chacune validée avant la suivante :
-  1. Exporter la structure de 3 ou 4 de mes meilleurs edits et les envoyer à Claude.
+- [ ] **Projet « montage auto »** (analyse de mon style : [[ANALYSE-EDITS]]) (gros chantier, objectif : zéro erreur bête). Étapes, chacune validée avant la suivante :
+  1. ~~Exporter la structure de 3 ou 4 de mes meilleurs edits et les envoyer à Claude.~~ Fait le 19/12 (Minecraft, Under Arrest, Ainsi bas la vida). Voir [[ANALYSE-EDITS]].
   2. Lui envoyer 5 à 10 clips Valo (différentes armes, un skin avec un son de kill spécial) et 2 ou 3 musiques.
   3. Détection des kills : apprentissage du son de kill à partir d'un exemple, puis mesure des kills trouvés, ratés et inventés.
   4. Kill calé sur un drop ou un temps fort, puis speed ramps, puis impacts, puis montage complet.

@@ -881,7 +881,7 @@
         var mp = c.markerProperty;
         for (var m = 1; m <= mp.numKeys; m++) o.markers.push({ t: r3(mp.keyTime(m)), c: mp.keyValue(m).comment, d: r3(mp.keyValue(m).duration) });
         for (var i = 1; i <= c.numLayers; i++) {
-            var L = c.layer(i), d = { i: i, name: L.name, type: layerType(L), in: r3(L.inPoint), out: r3(L.outPoint), start: r3(L.startTime) };
+            var L = c.layer(i), d = { i: i, name: L.name, type: layerType(L), "in": r3(L.inPoint), out: r3(L.outPoint), start: r3(L.startTime) };
             try { d.stretch = r3(L.stretch); } catch (e) { }
             try { d.on = L.enabled; if (L.hasAudio) d.audio = L.audioEnabled; } catch (e) { }
             if (L.parent) d.parent = L.parent.index;
@@ -1446,5 +1446,5 @@
         });
     };
 
-    FK.version = "4.4";
+    FK.version = "4.4.2";
 })();

@@ -1,0 +1,21 @@
+name: Vérification
+
+# À chaque push : host.jsx doit être lisible par ExtendScript (ES3), main.js doit se parser.
+on:
+  push:
+    paths: ["LithFX/**"]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save acorn@8.11.3
+      - name: host.jsx en ES3 (ExtendScript)
+        run: node .github/scripts/check_es3.js LithFX/jsx/host.jsx
+      - name: main.js se parse
+        run: node -e "new Function(require('fs').readFileSync('LithFX/js/main.js','utf8'))"

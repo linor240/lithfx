@@ -1,7 +1,8 @@
 {
-  "version": "4.4.1",
+  "version": "4.4.2",
   "notes": [
-    "Petites améliorations internes (préparation du montage automatique)"
+    "Correctif : « Fonction inconnue : dumpStructure » (la partie After Effects ne se rechargeait pas)",
+    "Si la partie After Effects ne se recharge pas, LithFX le signale au lieu de rester silencieux"
   ],
   "restart": false,
   "files": [

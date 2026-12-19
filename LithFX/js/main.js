@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.4.1";
+const VERSION = "4.4.2";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -2286,7 +2286,12 @@ async function init() {
   });
 
   const ext = extensionPath();
-  if (ext) { try { await evalRaw(`$.evalFile(new File(${JSON.stringify(ext + "/jsx/host.jsx")}))`); } catch (e) { } }
+  if (ext) {
+    try {
+      const r = await evalRaw(`(function(){ try { $.evalFile(new File(${JSON.stringify(ext + "/jsx/host.jsx")})); return "ok"; } catch (e) { return "ERR " + e.line + " : " + e.message; } })()`);
+      if (r && r !== "ok") setTimeout(() => toast("Partie After Effects non rechargée (" + String(r).replace(/^ERR /, "ligne ") + "). Relance After Effects et préviens Claude.", true), 800);
+    } catch (e) { }
+  }
 
   try { S.data = await call("loadData"); } catch (e) { toast(e.message, true); }
   if (!S.data.settings) S.data.settings = {};

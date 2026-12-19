@@ -150,7 +150,7 @@ Mon style est **très régulier**, donc automatisable proprement. Plan révisé 
 8. **Rafales** : passages rapides en 1/8 ou 1/16, avec shake et son répété.
 9. **Finitions** : calque d'effets global, flash blanc sur les drops, fondu au noir final, zoom de fin.
 
-> [!todo] À vérifier avec moi
-> - Comment je choisis les coupes : toujours sur les syllabes, ou parfois sur les temps ou les drops ?
-> - Le kill est-il toujours au tout début du clip (au moment du son) ?
-> - Quel outil j'utilise pour couper les clips et faire le RIFE (Flowframes ?) : LithFX pourrait automatiser cette préparation aussi.
+> [!check] Réponses (19/12)
+> - **Coupes** : sur les syllabes quand il y a des paroles. Quand il n'y a pas de mot mais que la musique continue, je coupe sur le tempo pour combler les trous.
+> - **Kill** : il se voit **dès la première image du clip**, pile au moment du son de kill. Règle du montage auto : **image du kill = image de la coupe**.
+> - **Préparation des clips** : coupe avec mon add-on maison dans l'explorateur de fichiers (avant : LosslessCut), puis **Flowframes** pour l'interpolation. Automatiser Flowframes depuis LithFX serait utile, pas LosslessCut.

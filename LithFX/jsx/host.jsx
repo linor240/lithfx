@@ -891,6 +891,7 @@
                 d.src = { name: L.source.name, dur: r3(L.source.duration) };
                 try { if (L.source.mainSource && L.source.mainSource.file) d.src.file = decodeURI(L.source.mainSource.file.name); } catch (e) { }
                 try { if (L.source.frameRate) d.src.fps = r3(L.source.frameRate); } catch (e) { }
+                try { if (L.source.footageMissing) d.src.missing = true; } catch (e) { }
             }
             if (L instanceof TextLayer) { try { d.text = String(L.property("ADBE Text Properties").property("ADBE Text Document").value.text).substr(0, 300); } catch (e) { } }
             try { if (L.timeRemapEnabled) d.timeRemap = dumpKeys(L.property("ADBE Time Remapping")); } catch (e) { }

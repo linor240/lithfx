@@ -1,9 +1,7 @@
 {
-  "version": "4.3",
+  "version": "4.4",
   "notes": [
-    "Outils > Exporter : enregistre le projet puis rend la comp en Apple ProRes 422 HQ (ou 4444 XQ), qualité max, son compris",
-    "Fichier .mov dans un dossier « Exports » à côté du projet, jamais écrasé (_v02, _v03…)",
-    "Comp entière ou zone de travail ; rendu immédiat ou simple ajout à la file de rendu"
+    "Petites améliorations internes (préparation du montage automatique)"
   ],
   "restart": false,
   "files": [

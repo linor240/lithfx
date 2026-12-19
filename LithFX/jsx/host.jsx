@@ -823,6 +823,108 @@
         if (!f.exists) throw new Error("Fichier audio introuvable sur le disque : " + f.fsName);
         return { path: f.fsName, name: L.name, index: L.index, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint, fps: c.frameRate };
     };
+    // ------------------------------------------------------------------ dev : structure d'un montage (JSON) pour l'analyse
+    function r3(v) { if (typeof v === "number") return Math.round(v * 1000) / 1000; if (v instanceof Array) { var o = []; for (var i = 0; i < v.length; i++) o.push(r3(v[i])); return o; } return v; }
+    var INTERP = {}; try { INTERP[KeyframeInterpolationType.LINEAR] = "lin"; INTERP[KeyframeInterpolationType.BEZIER] = "bez"; INTERP[KeyframeInterpolationType.HOLD] = "hold"; } catch (e) { }
+    function propVal(p, t) {
+        try { var v = t === undefined ? p.value : p.valueAtTime(t, true); if (typeof v === "number" || v instanceof Array) return r3(v); if (typeof v === "boolean") return v; if (v && v.text !== undefined) return String(v.text); } catch (e) { }
+        return undefined;
+    }
+    function dumpKeys(p) {
+        var out = [];
+        for (var k = 1; k <= p.numKeys && k <= 400; k++) {
+            var o = { t: r3(p.keyTime(k)), v: r3(p.keyValue(k)) };
+            try {
+                o.i = INTERP[p.keyInInterpolationType(k)] + "/" + INTERP[p.keyOutInterpolationType(k)];
+                var ei = p.keyInTemporalEase(k)[0], eo = p.keyOutTemporalEase(k)[0];
+                o.ei = [r3(ei.speed), r3(ei.influence)]; o.eo = [r3(eo.speed), r3(eo.influence)];
+            } catch (e) { }
+            if (typeof o.v !== "number" && !(o.v instanceof Array)) { try { o.v = String(p.keyValue(k).text); } catch (e2) { o.v = null; } }
+            out.push(o);
+        }
+        return out;
+    }
+    // propriétés animées, avec expression, ou (pour les effets) toutes les valeurs simples
+    function dumpProps(g, all, depth, out, prefix) {
+        if (depth > 6) return;
+        for (var i = 1; i <= g.numProperties; i++) {
+            var p; try { p = g.property(i); } catch (e) { continue; }
+            if (!p) continue;
+            var name = prefix + p.name;
+            if (p.propertyType === PropertyType.PROPERTY) {
+                var hasK = false, hasE = false;
+                try { hasK = p.numKeys > 0; } catch (e) { }
+                try { hasE = p.canSetExpression && p.expressionEnabled && p.expression !== ""; } catch (e) { }
+                if (!(hasK || hasE || all)) continue;
+                var o = { n: name, m: p.matchName };
+                if (hasK) o.k = dumpKeys(p); else { var v = propVal(p); if (v === undefined) continue; o.v = v; }
+                if (hasE) o.x = String(p.expression).substr(0, 1500);
+                out.push(o);
+            } else {
+                var on = true; try { if (p.canSetEnabled && !p.enabled) on = false; } catch (e) { }
+                if (on) dumpProps(p, all, depth + 1, out, name + " > ");
+            }
+        }
+    }
+    function layerType(L) {
+        if (L instanceof TextLayer) return "text"; if (L instanceof ShapeLayer) return "shape";
+        if (L instanceof CameraLayer) return "camera"; if (L instanceof LightLayer) return "light";
+        if (L.nullLayer) return "null"; if (L.adjustmentLayer) return "adjust";
+        if (L.source instanceof CompItem) return "precomp";
+        if (L.source && L.source.mainSource instanceof SolidSource) return "solid";
+        if (L.hasVideo) return "footage"; if (L.hasAudio) return "audio"; return "other";
+    }
+    function dumpComp(c, seen, depth) {
+        var o = { name: c.name, id: c.id, w: c.width, h: c.height, fps: r3(c.frameRate), dur: r3(c.duration), wa: [r3(c.workAreaStart), r3(c.workAreaDuration)], markers: [], layers: [] };
+        if (seen[c.id]) { o.ref = true; delete o.layers; delete o.markers; return o; }
+        seen[c.id] = true;
+        var mp = c.markerProperty;
+        for (var m = 1; m <= mp.numKeys; m++) o.markers.push({ t: r3(mp.keyTime(m)), c: mp.keyValue(m).comment, d: r3(mp.keyValue(m).duration) });
+        for (var i = 1; i <= c.numLayers; i++) {
+            var L = c.layer(i), d = { i: i, name: L.name, type: layerType(L), in: r3(L.inPoint), out: r3(L.outPoint), start: r3(L.startTime) };
+            try { d.stretch = r3(L.stretch); } catch (e) { }
+            try { d.on = L.enabled; if (L.hasAudio) d.audio = L.audioEnabled; } catch (e) { }
+            if (L.parent) d.parent = L.parent.index;
+            try { if (L.isTrackMatte) d.isMatte = true; if (L.hasTrackMatte) { d.matte = String(L.trackMatteType); try { if (L.trackMatteLayer) d.matteLayer = L.trackMatteLayer.index; } catch (e) { } } } catch (e) { }
+            try { if (L.blendingMode !== BlendingMode.NORMAL) d.blend = String(L.blendingMode); if (L.threeDLayer) d.threeD = true; if (L.motionBlur) d.mb = true; if (L.frameBlendingType !== FrameBlendingType.NO_FRAME_BLEND) d.frameBlend = String(L.frameBlendingType); } catch (e) { }
+            if (L.source) {
+                d.src = { name: L.source.name, dur: r3(L.source.duration) };
+                try { if (L.source.mainSource && L.source.mainSource.file) d.src.file = decodeURI(L.source.mainSource.file.name); } catch (e) { }
+                try { if (L.source.frameRate) d.src.fps = r3(L.source.frameRate); } catch (e) { }
+            }
+            if (L instanceof TextLayer) { try { d.text = String(L.property("ADBE Text Properties").property("ADBE Text Document").value.text).substr(0, 300); } catch (e) { } }
+            try { if (L.timeRemapEnabled) d.timeRemap = dumpKeys(L.property("ADBE Time Remapping")); } catch (e) { }
+            var tf = []; try { dumpProps(L.property("ADBE Transform Group"), false, 0, tf, ""); } catch (e) { }
+            if (tf.length) d.transform = tf;
+            var fx = L.property("ADBE Effect Parade");
+            if (fx && fx.numProperties) {
+                d.effects = [];
+                for (var e = 1; e <= fx.numProperties; e++) {
+                    var ef = fx.property(e), props = [];
+                    dumpProps(ef, true, 0, props, "");
+                    d.effects.push({ name: ef.name, m: ef.matchName, on: ef.enabled, p: props });
+                }
+            }
+            if (L instanceof TextLayer) { var an = []; try { dumpProps(L.property("ADBE Text Properties").property("ADBE Text Animators"), false, 0, an, ""); } catch (e) { } if (an.length) d.textAnim = an; }
+            if (L.source instanceof CompItem && depth < 4) d.comp = dumpComp(L.source, seen, depth + 1);
+            o.layers.push(d);
+        }
+        return o;
+    }
+    API.dumpStructure = function () {
+        var c = app.project.activeItem;
+        if (!(c instanceof CompItem)) throw new Error("Ouvre la comp de ton edit.");
+        var data = { lithfx: FK.version, ae: app.version, date: new Date().toString(), project: app.project.file ? decodeURI(app.project.file.name) : "", comp: dumpComp(c, {}, 0) };
+        var start = app.project.file ? app.project.file.parent.fsName : Folder.desktop.fsName;
+        var f = new File(start + "/" + c.name.replace(/[\\\/:*?"<>|]/g, "_") + "_structure.json").saveDlg("Enregistrer la structure du montage", isWin ? "JSON:*.json" : undefined);
+        if (!f) return null;
+        if (!/\.json$/i.test(f.name)) f = new File(f.fsName + ".json");
+        f.encoding = "UTF-8";
+        if (!f.open("w")) throw new Error("Impossible d'écrire le fichier.");
+        f.write(toJSON(data)); f.close();
+        return { path: f.fsName, name: decodeURI(f.name), kb: Math.round(f.length / 1024) };
+    };
+
     // ------------------------------------------------------------------ export : enregistrer puis rendre en ProRes
     function exportComp(a) {
         var c = app.project.activeItem;
@@ -1343,5 +1445,5 @@
         });
     };
 
-    FK.version = "3.9";
+    FK.version = "4.4";
 })();

@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.3";
+const VERSION = "4.4";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -1307,9 +1307,31 @@ function exportView() {
   };
 }
 
+// ============================================================ mode développeur (caché) : 5 clics rapides sur le logo
+let devClicks = [];
+function devTap() {
+  const now = Date.now(); devClicks = devClicks.filter((t) => now - t < 2000); devClicks.push(now);
+  if (devClicks.length < 5) return;
+  devClicks = []; set().dev = !set().dev; persist();
+  if (!set().dev && S.sel.tools === "dump") S.sel.tools = "adjust";
+  toast(set().dev ? "Mode développeur activé (Outils > Structure du montage)" : "Mode développeur désactivé");
+  render();
+}
+function dumpView() {
+  return {
+    title: "Structure du montage",
+    previewKey: "dump",
+    preview: () => [h("span", { class: "chip" }, "Mode développeur"), h("div", { class: "steps" },
+      [["Ouvre un de tes edits", "La comp principale, celle que tu exportes"], ["Exporte la structure", "Un fichier .json de quelques Ko"], ["Envoie-le à Claude", "Clips, ramps, effets, clés, marqueurs : tout y est"]]
+        .map(([t, d], i) => h("div", { class: "step" }, h("span", { class: "n" }, i + 1), h("div", null, h("b", null, t), h("span", null, d)))))],
+    body: [h("div", { class: "hint" }, "Le fichier décrit le montage de la comp ouverte (et de ses précomps) : ordre et durée des clips, speed ramps (Time Remap), effets et leurs images clés, transformations animées, expressions, textes et marqueurs. Il ne contient aucune image ni aucun son, seulement des noms et des valeurs. Ce bouton n'apparaît que chez toi : 5 clics rapides sur le logo pour le masquer ou l'afficher.")],
+    primary: { label: "Exporter la structure", disabled: !S.status.comp, run: () => run(call("dumpStructure"), (r) => r ? `Structure enregistrée : ${r.name} (${r.kb} Ko)` : null).catch(() => {}) },
+  };
+}
+
 VIEWS.tools = {
   head: "Outils",
-  count: () => 8,
+  count: () => set().dev ? 9 : 8,
   search: false,
   list() {
     return [group("Timeline"),
@@ -1320,6 +1342,7 @@ VIEWS.tools = {
       item({ t: "Intro texte", s: "Clip dans le texte + tes 2 presets", on: S.sel.tools === "intro", onclick: () => { S.sel.tools = "intro"; render(); } }),
       item({ t: "Shake", s: "Secousse fluide + dézoom, qui s'éteint", on: S.sel.tools === "shake", onclick: () => { S.sel.tools = "shake"; render(); } }),
       group("LithFX"),
+      set().dev ? item({ t: "Structure du montage", s: "Mode dév · export JSON pour l'analyse", on: S.sel.tools === "dump", onclick: () => { S.sel.tools = "dump"; render(); } }) : null,
       item({ t: "Mises à jour", s: S.update ? `Version ${S.update.version} disponible` : `Version ${VERSION}`, on: S.sel.tools === "update", onclick: () => { S.sel.tools = "update"; render(); } }),
       item({ t: "Apparence", s: "Classique ou Lith, opaque ou glace", action: true, endIcon: ICON.play, keep: true, onclick: () => themeMenu() }),
       item({ t: "Guide et vérification", s: "Présentation + test de l'installation", action: true, endIcon: ICON.play, keep: true, onclick: () => showOnboarding(0) })];
@@ -1327,6 +1350,7 @@ VIEWS.tools = {
   main() {
     if (S.sel.tools === "update") return updateView();
     if (S.sel.tools === "export") return exportView();
+    if (S.sel.tools === "dump" && set().dev) return dumpView();
     if (S.sel.tools === "shake") return shakeView();
     if (S.sel.tools === "intro") return introView();
     if (S.sel.tools === "adjust") {
@@ -2243,6 +2267,7 @@ async function init() {
   $("#qTheme").onclick = themeMenu;
   $("#qAdj").innerHTML = ICON.adj; $("#qSeq").innerHTML = ICON.seq; $("#qReload").innerHTML = ICON.reload;
   $("#verText").textContent = "LithFX " + VERSION;
+  const logo = document.querySelector(".topbar .logo"); if (logo) logo.addEventListener("click", devTap);
   applyLayout();
   $("#picker").onclick = () => openDrawer();
   $("#sideClose").onclick = () => openDrawer(false);

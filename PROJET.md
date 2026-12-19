@@ -2,9 +2,9 @@
 titre: LithFX
 type: projet
 statut: en cours
-version: 4.3
+version: 4.4
 dépôt: https://github.com/linor240/lithfx
-mis à jour: 2026-12-03
+mis à jour: 2026-12-19
 tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 ---
 
@@ -100,6 +100,9 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 - **Exporter** (4.3) : enregistre le projet, puis rend la comp en **Apple ProRes 422 HQ** (ou 4444 XQ), en paramètres optimaux et avec le son.
   - Le fichier .mov va dans un dossier « Exports » à côté du projet. Il n'est jamais écrasé (_v02, _v03…).
   - Options : comp entière ou zone de travail, rendu immédiat ou simple ajout à la file de rendu, ouverture du dossier à la fin.
+- **Mode développeur (caché, pour moi seulement)** (4.4) : **5 clics rapides sur le logo** pour l'afficher ou le masquer.
+  - Il ajoute Outils > **Structure du montage**, qui exporte un `.json` décrivant la comp ouverte et ses précomps : clips, Time Remap, effets et clés, expressions, textes, marqueurs.
+  - Ça sert à envoyer mes bons edits à Claude pour régler le futur montage automatique. Les autres utilisateurs ne voient pas ce bouton.
 - **Mises à jour, Apparence, Guide.**
 - Les boutons ronds en haut (calque d'effets / nul, enchaîner) sont des raccourcis vers ces outils.
 
@@ -181,6 +184,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 | 4.1 | 29/11 | Suivi automatique du calque sélectionné (plus besoin de « Lire ») |
 | 4.2 | 29/11 | Musique > Mes sons (dossier vers la comp en un clic, puis analyse) |
 | 4.3 | 03/12 | Outils > Exporter (enregistrer + rendu ProRes qualité max) |
+| 4.4 | 19/12 | Mode développeur caché : export de la structure d'un montage (JSON) |
 
 ---
 
@@ -210,6 +214,12 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
   - Mes sons (import et écoute ▶)
   - Exporter (modèle ProRes trouvé, son présent)
 - [ ] Tester sur le PC d'un ami (installation depuis zéro).
+- [ ] **Projet « montage auto »** (gros chantier, objectif : zéro erreur bête). Étapes, chacune validée avant la suivante :
+  1. Exporter la structure de 3 ou 4 de mes meilleurs edits et les envoyer à Claude.
+  2. Lui envoyer 5 à 10 clips Valo (différentes armes, un skin avec un son de kill spécial) et 2 ou 3 musiques.
+  3. Détection des kills : apprentissage du son de kill à partir d'un exemple, puis mesure des kills trouvés, ratés et inventés.
+  4. Kill calé sur un drop ou un temps fort, puis speed ramps, puis impacts, puis montage complet.
+  5. Garde-fous : travail dans une copie de la comp, aperçu avant d'appliquer, un seul Ctrl+Z, tests automatiques sur mes fichiers.
 - [ ] Idée non faite, proposée en option : afficher ma playlist Spotify dans le panneau (titres seulement) avec un ✓ pour les morceaux déjà présents dans mon dossier de sons.
 
 ---

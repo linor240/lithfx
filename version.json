@@ -1,18 +1,14 @@
 {
-  "version": "4.7",
+  "version": "4.8",
   "notes": [
-    "Nouveau panneau « LithFX Auto » (montage auto à part) : Musique > Montage auto > Ouvrir LithFX Auto. Visible seulement si Clip Studio est installé",
-    "« Montage complet » en un clic : clips calés sur tes coupes, impacts (Warp, flash, shake), sons de kill, paroles et finitions ; un seul Ctrl+Z annule tout",
-    "Sons de kill : les sons d'armes sont fournis avec LithFX, icône du skin à côté de chaque son, ★ favoris en haut de la liste, son coupé à la fin du plan ; Blade Storm pour les kunais, calé pile sur la coupe",
-    "Dossier principal de clips : LithFX crée flick, kunai, dash left, dash right ; un sous-dossier par couteau avec l'icône du skin (bouton +)",
-    "Dash : les marqueurs « dash » alternent tout seuls droite / gauche",
-    "LithFX Auto a la même apparence que LithFX (Classique ou Lith), barres de défilement comprises",
-    "Nomme un marqueur « kunai », « flick » ou « dash » et son plan prend un clip de ce dossier",
-    "Kills calés à l'image source près sur les clips 240/300 i/s",
-    "Corrigé : la recherche des kills pouvait rester bloquée sur un clip",
-    "Corrigé : l'entrée Montage auto n'apparaissait jamais dans la 4.6"
+    "LithFX Auto : les kills sont gardés sur le disque, la recherche des kills ne prend plus que quelques secondes après la première fois",
+    "Choisis le clip de chaque coupe : clic sur un plan, aperçus à l'image du kill, 📌 pour le garder",
+    "Boutons « Poser un marqueur » : un par dossier (+ dash auto), le marqueur arrive déjà nommé à l'indicateur de temps",
+    "« Préparer tout » analyse une fois tous les clips de tes dossiers ; bouton Arrêter pendant l'analyse, le panneau ne se fige plus",
+    "Icône d'un son de kill choisie à la main (clic sur l'icône)",
+    "Corrigé : le premier clic dans le panneau après la timeline était perdu"
   ],
-  "restart": true,
+  "restart": false,
   "files": [
     "index.html",
     "auto.html",

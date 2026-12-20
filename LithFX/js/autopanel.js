@@ -65,6 +65,7 @@ function call(name, args) {
 // ============================================================ Node : fichiers, Clip Studio, ffmpeg
 const nd = window.cep_node, req = nd && nd.require;
 const N = req ? { fs: req("fs"), path: req("path"), cp: req("child_process"), os: req("os"), env: (nd.process && nd.process.env) || undefined } : null;
+if (N) { N.bg = true; N.proc = nd.process; } // Clip Studio / ffmpeg tournent à part : le panneau ne se fige pas (LithAuto.run)
 const CS = N && window.LithAuto ? LithAuto.csFind(N, N.os.homedir()) : null;
 // dossier de l'extension : sons d'armes fournis (sounds/weapons) et icônes (img/)
 const EXT = (() => { try { const p = decodeURI(CEP.getSystemPath("extension")); return /^Win/.test(navigator.platform) ? p.replace("file:///", "") : p.replace("file://", ""); } catch (e) { return ""; } })();
@@ -73,10 +74,10 @@ const extImg = (rel) => (N && EXT ? N.path.join(EXT, rel) : "");
 
 // ============================================================ réglages (fichier à part : LithFX/auto.json)
 const DEF = {
-  tab: "home", src: "dir", dir: "", cat: "", sub: {}, shuffle: false, all: true, approx: false, ramp: true, fill: true, fromCTI: false, combler: false, replace: true,
+  tab: "home", src: "dir", dir: "", cat: "", sub: {}, pins: {}, shuffle: false, all: true, approx: false, ramp: true, fill: true, fromCTI: false, combler: false, replace: true,
   doImpacts: true, doSounds: true, doTexts: false, doFinish: true,
   imp: { arrive: true, cut: true, flash: true, wiggle: true, shake: true, shortFrames: 13, shakeKeys: ["kunai"], off: [], shakeAmp: 40, shakeFrames: 12, sapphire: true, flashPeak: 3.24 },
-  snd: { folder: "", file: "", byKey: {}, offset: 0, cut: true, att: {}, auto: {}, bladeSet: false, fav: [], favOnly: false },
+  snd: { folder: "", file: "", byKey: {}, offset: 0, cut: true, att: {}, auto: {}, bladeSet: false, fav: [], favOnly: false, skin: {} },
   txt: { raw: "", mode: "word", caps: true, size: 150, font: "" },
   fin: { flashFirst: true, flashDrops: true, endZoom: true, fade: true, workArea: true },
 };
@@ -92,7 +93,66 @@ function save() {
 function setD(path, v, rerender = true) { const ks = path.split("."); let o = D; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = v; save(); if (rerender) render(); }
 
 // ============================================================ état
-const S = { info: null, st: { n: {} }, dres: {}, res: {}, order: {}, busy: "", prog: 0, err: "", sounds: null, playing: "" };
+const S = { info: null, st: { n: {} }, dres: {}, res: {}, order: {}, busy: "", prog: 0, err: "", sounds: null, playing: "", cancel: false };
+
+// ============================================================ kills gardés sur le disque (%APPDATA%/LithFX/kills.json)
+// Un clip n'est analysé qu'une fois (par cadence de comp) : rouvrir le panneau ou relancer un montage est instantané.
+// Refait tout seul si le fichier change (date + taille).
+const killFile = dataFile ? N.path.join(N.path.dirname(dataFile), "kills.json") : "";
+let KD = {}; try { KD = JSON.parse(N.fs.readFileSync(killFile, "utf8")); } catch (e) { }
+let kdT = null;
+function kdSave() { clearTimeout(kdT); kdT = setTimeout(() => { try { N.fs.mkdirSync(N.path.dirname(killFile), { recursive: true }); N.fs.writeFileSync(killFile, JSON.stringify(KD)); } catch (e) { } }, 400); }
+const fsig = (f) => { try { const st = N.fs.statSync(f); return Math.round(st.mtimeMs) + ":" + st.size; } catch (e) { return ""; } };
+const fpsKey = (fps) => String(Math.round((fps || 60) * 1000) / 1000);
+function kdGet(f, fps) { const e = KD[f], sg = fsig(f), x = e && sg && e.sig === sg && e.fps[fpsKey(fps)]; return x ? { srcDur: e.srcDur, ks: x.ks, why: x.why } : null; }
+function kdPut(f, fps, srcDur, ks, why) {
+  const sg = fsig(f); if (!sg) return;
+  let e = KD[f]; if (!e || e.sig !== sg) e = KD[f] = { sig: sg, fps: {} };
+  e.srcDur = srcDur; e.fps[fpsKey(fps)] = { ks: ks.map((k) => ({ t: k.t, exact: !!k.exact })), why: why || "" }; kdSave();
+}
+let exclC = null;
+const excl = () => exclC || (exclC = CS ? LithAuto.csExclus(N, CS) : {});
+// kills d'un fichier : disque, sinon Clip Studio + lecture du killfeed (annulable)
+async function killsOf(f, fps, cache) {
+  const hit = kdGet(f, fps); if (hit) return hit;
+  const a = await LithAuto.csAnalyse(N, CS, f, cache || LithAuto.csReadCache(N, CS));
+  if (S.cancel) throw new Error("annulé");
+  const ks = await LithAuto.preciseKills(N, f, a, fps);
+  if (S.cancel) throw new Error("annulé");
+  const r = { srcDur: a.duration, ks, why: ks.length ? "" : "aucun kill trouvé" };
+  kdPut(f, fps, r.srcDur, r.ks, r.why);
+  return r;
+}
+// entrée S.dres (dossiers triés) depuis le disque, sans rien analyser ; null si le clip n'a jamais été analysé
+function hydrate(f, fps) {
+  const cur = S.dres[f]; if (cur && cur.fps === fps) return cur;
+  if (!CS) return null;
+  const ex = LithAuto.operatorReason(N, CS, f, excl());
+  const k = ex ? null : kdGet(f, fps); if (!ex && !k) return null;
+  return (S.dres[f] = { name: N.path.basename(f), file: f, fps, srcDur: k ? k.srcDur : 0, why: ex ? "exclu : " + ex : k.why, kills: k ? k.ks.map((x) => ({ t: x.t, src: x.t, exact: x.exact })) : [] });
+}
+async function analyseOne(f, fps, cache) {
+  const r = S.dres[f] = { name: N.path.basename(f), file: f, fps, kills: [], why: "" };
+  const ex = LithAuto.operatorReason(N, CS, f, excl());
+  if (ex) { r.why = "exclu : " + ex; return r; }
+  try { const k = await killsOf(f, fps, cache); r.srcDur = k.srcDur; r.kills = k.ks.map((x) => ({ t: x.t, src: x.t, exact: x.exact })); r.why = k.why; }
+  catch (e) { if (S.cancel) { delete S.dres[f]; return null; } r.why = e.message; }
+  return r;
+}
+// ---- clip choisi à la main pour une coupe (épingle), gardé par comp et par instant de coupe
+const compKey = () => (S.st && S.st.comp) || (S.info && S.info.comp) || "comp";
+const tKey = (t) => String(Math.round(t * 1000));
+const pins = () => D.pins[compKey()] || {};
+const killId = (f, k) => f + "@" + Math.round(k.src * 1000);
+function setPin(t, id) { const m = Object.assign({}, pins()); if (id) m[tKey(t)] = id; else delete m[tKey(t)]; setD("pins", Object.assign({}, D.pins, { [compKey()]: m })); }
+function pinItem(id, fps) {
+  const i = id.lastIndexOf("@"), f = id.slice(0, i), ms = +id.slice(i + 1), r = hydrate(f, fps || (S.info && S.info.fps));
+  if (!r || r.why) return null;
+  const k = r.kills.find((x) => Math.round(x.src * 1000) === ms); if (!k) return null;
+  return { id, file: f, name: r.name, kill: k.src, srcDur: r.srcDur };
+}
+const isPinned = (f, k) => Object.values(pins()).includes(killId(f, k));
+function stopAll() { S.cancel = true; LithAuto.stopJobs(); toast("Arrêté"); }
 let audio = null;
 
 // ============================================================ UI utilitaires
@@ -194,7 +254,7 @@ function markKeys(info) {
   const names = catNames(), def = defCat(), dm = dirMode();
   const mk = info.markers.filter(isCut).map((m) => {
     const k = cutKey(m), ok = !!(k && LithAuto.matchCats(k, names).length);
-    return { t: m.t, key: dm ? (ok ? k : def) : "", named: !!k, gen: dm && !ok && !!LithAuto.dashSide(def) };
+    return { t: m.t, key: dm ? (ok ? k : def) : "", named: !!k, gen: dm && !ok && !!LithAuto.dashSide(def), pin: dm ? pins()[tKey(m.t)] : undefined };
   });
   return dm ? LithAuto.alternateDash(mk, names) : mk;
 }
@@ -252,40 +312,30 @@ async function findKills(silent) {
   if (!CS) { toast("Clip Studio introuvable", true); return false; }
   const info = await refresh(); if (!info) return false;
   if (N.ffmpeg === undefined) N.ffmpeg = LithAuto.findFfmpeg(N);
-  const cache = LithAuto.csReadCache(N, CS), excl = LithAuto.csExclus(N, CS);
-  const analyse = async (f, label) => {
-    const a = await LithAuto.csAnalyse(N, CS, f, cache);
-    return { a, ks: await LithAuto.preciseKills(N, f, a, info.fps) };
-  };
+  const cache = LithAuto.csReadCache(N, CS); exclC = null; S.cancel = false;
   if (dirMode()) {
     const def = defCat(); if (!def) { toast(root() ? "Range d'abord des clips dans tes dossiers (onglet Clips)" : "Choisis ton dossier principal de clips (onglet Clips)", true); return false; }
     const from = D.fromCTI ? info.time - 1e-3 : -1, want = {};
-    markKeys(info).filter((m) => m.t > from).forEach((m) => { want[m.key] = (want[m.key] || 0) + 1; });
+    markKeys(info).filter((m) => m.t > from && !(m.pin && pinItem(m.pin, info.fps))).forEach((m) => { want[m.key] = (want[m.key] || 0) + 1; });
     const keys = Object.keys(want), need = keys.reduce((a, k) => a + want[k], 0);
-    if (!need) { toast("Prépare d'abord les coupes : il faut un marqueur par plan", true); return false; }
+    if (!need && !markKeys(info).length) { toast("Prépare d'abord les coupes : il faut un marqueur par plan", true); return false; }
     const short = []; let doneN = 0;
     for (const key of keys) {
       let got = 0, i = 0; const fl = files(key);
       for (const f of fl) {
-        if (got >= want[key]) break; i++;
-        let r = S.dres[f];
+        if (got >= want[key] || S.cancel) break; i++;
+        let r = hydrate(f, info.fps);
         if (!r) {
-          r = S.dres[f] = { name: N.path.basename(f), file: f, kills: [], why: "" };
-          const ex = LithAuto.operatorReason(N, CS, f, excl);
-          if (ex) r.why = "exclu : " + ex;
-          else try {
-            S.busy = `Kills « ${key} » · clip ${i}/${fl.length} · ${r.name.slice(0, 32)}`; S.prog = (doneN + got) / need; render();
-            const { a, ks } = await analyse(f);
-            r.srcDur = a.duration; r.kills = ks.map((k) => ({ t: k.t, src: k.t, exact: k.exact }));
-            if (!r.kills.length) r.why = "aucun kill trouvé";
-          } catch (e) { r.why = e.message; }
+          S.busy = `Kills « ${key} » · clip ${i}/${fl.length} · ${N.path.basename(f).slice(0, 32)}`; S.prog = (doneN + got) / need; render();
+          r = await analyseOne(f, info.fps, cache); if (!r) break;
         }
-        if (!r.why) got += keep(r).length;
+        if (!r.why) got += keep(r).filter((k) => !isPinned(f, k)).length;
       }
       doneN += Math.min(got, want[key]);
       if (got < want[key]) short.push(`${got}/${want[key]} ${key}`);
     }
     S.busy = ""; S.prog = 0; render();
+    if (S.cancel) return false;
     if (short.length) toast(`Pas assez de kills : ${short.join(", ")}`, true);
     else if (!silent) toast(`${plural(need, "plan")} prêt${need > 1 ? "s" : ""} (${keys.map((k) => want[k] + " " + k).join(", ")})`);
     return true;
@@ -294,16 +344,16 @@ async function findKills(silent) {
   let i = 0;
   for (const c of info.clips) {
     i++;
+    if (S.cancel) break;
     const r = S.res[c.idx] = { name: c.name, idx: c.idx, file: c.file, kills: [], why: c.why || "" };
-    if (!r.why) { const ex = LithAuto.operatorReason(N, CS, c.file, excl); if (ex) r.why = "exclu : " + ex; }
+    if (!r.why) { const ex = LithAuto.operatorReason(N, CS, c.file, excl()); if (ex) r.why = "exclu : " + ex; }
     if (r.why) continue;
     try {
       S.busy = `Kills ${i}/${info.clips.length} · ${c.name.slice(0, 36)}`; S.prog = (i - 1) / info.clips.length; render();
-      const { ks } = await analyse(c.file);
-      r.kills = ks.map((k) => ({ t: k.t, src: LithAuto.fileToSource(k.t, c), exact: k.exact }));
-      r.srcDur = c.srcDur; r.srcFps = c.fps;
-      if (!r.kills.length) r.why = "aucun kill trouvé";
-    } catch (e) { r.why = e.message; }
+      const k = await killsOf(c.file, info.fps, cache);
+      r.kills = k.ks.map((x) => ({ t: x.t, src: LithAuto.fileToSource(x.t, c), exact: x.exact }));
+      r.srcDur = c.srcDur; r.srcFps = c.fps; r.why = k.why;
+    } catch (e) { if (S.cancel) { delete S.res[c.idx]; break; } r.why = e.message; }
   }
   S.busy = ""; S.prog = 0; render();
   if (!silent) { const nk = info.clips.reduce((s, c) => s + (S.res[c.idx] ? S.res[c.idx].kills.filter((k) => k.exact).length : 0), 0); toast(`${plural(nk, "kill")} calé${nk > 1 ? "s" : ""} à l'image`); }
@@ -316,16 +366,17 @@ function plan() {
   const marks = info.markers.filter(isCut).map((m) => m.t), kills = [];
   let p;
   if (dirMode()) {
-    const mk = markKeys(info), queues = {};
+    const mk = markKeys(info), queues = {}, byId = {};
     mk.forEach((m) => {
       if (!m.key || queues[m.key]) return;
       queues[m.key] = [];
       files(m.key).forEach((f) => {
-        const r = S.dres[f]; if (!r || r.why) return;
-        keep(r).forEach((k, j) => { const it = { id: f + ":" + j, file: f, name: r.name, kill: k.src, srcDur: r.srcDur }; queues[m.key].push(it); kills.push(it); });
+        const r = hydrate(f, info.fps); if (!r || r.why) return;
+        keep(r).forEach((k) => { const it = { id: killId(f, k), file: f, name: r.name, kill: k.src, srcDur: r.srcDur }; queues[m.key].push(it); byId[it.id] = it; kills.push(it); });
       });
     });
-    p = LithAuto.planTyped(mk, queues, info.fps, { from: D.fromCTI ? info.time : null, minFrames: 6 });
+    mk.forEach((m) => { if (m.pin && !byId[m.pin]) { const it = pinItem(m.pin, info.fps); if (it) { byId[it.id] = it; kills.push(it); } } });
+    p = LithAuto.planTyped(mk, queues, info.fps, { from: D.fromCTI ? info.time : null, minFrames: 6, byId });
     p.keys = Object.keys(queues); p.mk = mk;
   } else {
     info.clips.forEach((c) => {
@@ -339,7 +390,7 @@ function plan() {
   const seen = {};
   p.items = p.clips.map((x) => {
     const k = byId[x.id];
-    if (k.file) return { file: k.file, kill: k.kill, start: x.start, end: x.end, name: k.name, key: x.key || "" };
+    if (k.file) return { file: k.file, kill: k.kill, start: x.start, end: x.end, name: k.name, key: x.key || "", pin: !!x.pin };
     const dup = !!seen[k.idx]; seen[k.idx] = true; return { idx: k.idx, kill: k.kill, start: x.start, end: x.end, dup, srcFps: k.srcFps, name: k.name, key: "" };
   });
   p.marks = marks; p.kills = kills;
@@ -498,6 +549,9 @@ function skinIcon(m) {
 }
 // skin d'un son : { name, img }
 function skinOf(path) {
+  const ov = D.snd.skin[favKey(path)];
+  if (ov === "none") return { name: "", img: null, manual: true };
+  if (ov && SK.cat) { const m = SK.cat.find((x) => x.u === ov); if (m) return { name: m.en, img: skinIcon(m), manual: true }; }
   const pr = LithAuto.soundPreset(path);
   if (pr) { const img = extImg(pr.icon); return { name: pr.name, img: img && N.fs.existsSync(img) ? img : null, ability: true }; }
   if (!SK.cat) return { name: "", img: null };
@@ -545,6 +599,99 @@ function play(path) {
 }
 const sndName = (p) => (p ? p.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") : "aucun");
 
+// ---------------- aperçus : l'image du kill de chaque clip (ffmpeg, une fois, %APPDATA%/LithFX/thumbs)
+const THDIR = dataFile ? N.path.join(N.path.dirname(dataFile), "thumbs") : "";
+const thQ = [], thPend = {}; let thBusy = false;
+const hash = (t) => { let a = 5381; for (let i = 0; i < t.length; i++) a = ((a * 33) ^ t.charCodeAt(i)) >>> 0; return a.toString(16); };
+function thumbOf(f, t) {
+  if (!N || !THDIR) return null;
+  const k = hash(f + "@" + Math.round(t * 1000) + ":" + fsig(f)), p = N.path.join(THDIR, k + ".jpg");
+  if (N.fs.existsSync(p)) return p;
+  if (!thPend[k]) { thPend[k] = 1; thQ.push({ f, t, p }); pumpThumbs(); }
+  return null;
+}
+async function pumpThumbs() {
+  if (thBusy || !thQ.length) return;
+  if (N.ffmpeg === undefined) N.ffmpeg = LithAuto.findFfmpeg(N);
+  if (!N.ffmpeg) return;
+  thBusy = true;
+  try { N.fs.mkdirSync(THDIR, { recursive: true }); } catch (e) { }
+  while (thQ.length) {
+    const j = thQ.pop(); // le dernier demandé d'abord : ce qui est à l'écran
+    await LithAuto.run(N, N.ffmpeg, ["-v", "error", "-ss", Math.max(0, j.t).toFixed(3), "-i", j.f, "-frames:v", "1", "-vf", "scale=256:-2", "-q:v", "5", "-y", j.p], { timeout: 20000 });
+    renderSoon(); if (pickerFill) pickerFill();
+  }
+  thBusy = false;
+}
+const thumbEl = (f, t, cls) => { const p = thumbOf(f, t); return p ? h("img", { class: "thumb " + (cls || ""), src: fileUrl(p), alt: "" }) : h("span", { class: "thumb none " + (cls || "") }, ic("clips", 16)); };
+
+// ---------------- choisir le clip d'une coupe : tous les kills du dossier (ou de tous), avec l'aperçu
+function clipPicker(m) {
+  const info = S.info; if (!info) return;
+  const mr = $("#modalRoot"), close = () => { mr.innerHTML = ""; pickerFill = null; };
+  let all = false;
+  const grid = h("div", { class: "cgrid" }), cur = pins()[tKey(m.t)];
+  const p0 = plan(), used = {}; (p0 ? p0.items : []).forEach((x) => { if (x.file) used[x.file + "@" + Math.round(x.kill * 1000)] = x.start; });
+  const allBtn = h("button", { class: "btn" }), note = h("div", { class: "hint" });
+  pickerFill = () => {
+    grid.innerHTML = "";
+    const fl = all ? [...new Set(cats().flatMap((c) => files(c.name)))] : files(m.key);
+    let todo = 0;
+    fl.forEach((f) => {
+      const r = hydrate(f, info.fps);
+      if (!r) { todo++; return; }
+      if (r.why) return;
+      keep(r).forEach((k) => {
+        const id = killId(f, k), u = used[id], on = id === cur;
+        grid.append(h("button", { class: "cc" + (on ? " on" : ""), title: f, onclick: () => { close(); setPin(m.t, id); toast(`Plan à ${m.t.toFixed(2)} s : ${r.name.slice(0, 40)}`); } },
+          thumbEl(f, k.src), h("span", { class: "n" }, r.name.replace(/-\d\dx?-RIFE.*$|\.mp4$/i, "")),
+          h("span", { class: "s" }, `kill ${k.src.toFixed(2)} s` + (on ? " · choisi" : u !== undefined && Math.abs(u - m.t) > 1e-3 ? ` · déjà à ${u.toFixed(2)} s` : ""))));
+      });
+    });
+    if (!grid.childNodes.length) grid.append(h("div", { class: "hint" }, "Aucun clip analysé ici pour l'instant."));
+    note.textContent = todo ? `${plural(todo, "clip")} pas encore analysé${todo > 1 ? "s" : ""} : « Préparer tout » dans l'onglet Clips les ajoute ici.` : "";
+    allBtn.textContent = all ? `Seulement « ${m.key} »` : "Tous les dossiers";
+  };
+  allBtn.onclick = () => { all = !all; pickerFill(); };
+  mr.append(h("div", { class: "modal-bg", onmousedown: (e) => { if (e.target.classList.contains("modal-bg")) close(); } },
+    h("div", { class: "modal wide" }, h("h3", null, `Plan à ${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`),
+      h("p", null, "Choisis le clip de ce plan : il est gardé (📌) même si tu relances le montage."), grid, note,
+      h("div", { class: "btns" }, allBtn, cur ? h("button", { class: "btn", onclick: () => { close(); setPin(m.t, ""); } }, "Automatique") : null, h("button", { class: "btn", onclick: close }, "Fermer")))));
+  pickerFill();
+}
+
+// ---------------- préparer tous les clips des dossiers (une fois ; ensuite tout est instantané)
+async function prepareAll() {
+  if (S.busy || !CS) return;
+  const info = S.info || await refresh(); if (!info) return;
+  const fl = [...new Set(cats().flatMap((c) => files(c.name)))], todo = fl.filter((f) => !hydrate(f, info.fps));
+  if (!todo.length) { toast(`Tes ${plural(fl.length, "clip")} sont déjà prêts`); return; }
+  S.cancel = false; exclC = null;
+  const cache = LithAuto.csReadCache(N, CS); let n = 0;
+  try {
+    for (const f of todo) {
+      if (S.cancel) break;
+      S.busy = `Préparation · ${n + 1}/${todo.length} · ${N.path.basename(f).slice(0, 30)}`; S.prog = n / todo.length; render();
+      if (!(await analyseOne(f, info.fps, cache))) break; n++;
+    }
+  } finally { S.busy = ""; S.prog = 0; render(); }
+  toast(S.cancel ? `Arrêté : ${n}/${todo.length} clips préparés (repris au prochain clic)` : `${plural(n, "clip")} préparé${n > 1 ? "s" : ""} : les montages suivants seront instantanés`);
+}
+
+// ---------------- marqueurs posés depuis le panneau (un bouton par dossier, à l'indicateur de temps)
+async function addMark(key) {
+  try { const r = await call("autoAddMark", { key }); await refresh(true); toast(`${key} à ${r.t.toFixed(2)} s` + (r.cut ? " (coupe)" : "")); }
+  catch (e) { toast(e.message, true); }
+}
+function markButtons() {
+  const cs = dirMode() ? cats() : [];
+  if (!cs.length) return null;
+  const names = cs.map((c) => c.name), both = names.some((n) => LithAuto.dashSide(n) === "L") && names.some((n) => LithAuto.dashSide(n) === "R");
+  const btn = (key, label, icon, tip) => h("button", { class: "mk", title: tip || `Poser un marqueur « ${key} » à l'indicateur de temps`, onclick: () => addMark(key) }, h("span", { class: "mi" }, icon), h("span", null, label));
+  return h("div", { class: "markbar" }, cs.map((c) => btn(c.name, c.name, catIcon(c.name))),
+    both ? btn("dash", "dash auto", h("span", { class: "skin dashic both" }, h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" }), h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" })), "« dash » : droite ou gauche, choisi tout seul pour ne jamais répéter le même côté") : null);
+}
+
 // ============================================================ piste (aperçu du montage)
 function track(p) {
   const info = S.info; if (!info) return null;
@@ -558,9 +705,10 @@ function track(p) {
   const keys = [...new Set(mk.map((m) => m.key))];
   return h("div", { class: "track" },
     h("div", { class: "lane" }, mk.map((m) => h("span", { class: "tick", title: `${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`, style: { left: X(m.t) + "%", background: kcol(m.key) } }))),
-    h("div", { class: "lane" }, items.map((x) => h("div", { class: "plan", title: `${x.name} · kill ${x.kill.toFixed(3)} s`, style: { left: X(x.start) + "%", width: Math.max(0.6, X(x.end) - X(x.start)) + "%", background: kcol(x.key) } }, x.key || "")),
-      mk.filter((m, i) => !planned.has(Math.round(m.t * 1000))).map((m) => { const nx = mk.find((y) => y.t > m.t); return h("div", { class: "plan miss", title: "pas encore de kill pour cette coupe", style: { left: X(m.t) + "%", width: Math.max(0.6, X(nx ? nx.t : m.t + span / 20) - X(m.t)) + "%" } }, "?"); })),
+    h("div", { class: "lane" }, items.map((x) => h("div", { class: "plan" + (p && dirMode() ? " pick" : ""), title: `${x.name} · kill ${x.kill.toFixed(3)} s` + (dirMode() ? "\nClic : choisir un autre clip" : ""), onclick: p && dirMode() ? () => clipPicker({ t: x.start, key: x.key }) : null, style: { left: X(x.start) + "%", width: Math.max(0.6, X(x.end) - X(x.start)) + "%", background: kcol(x.key) } }, (x.pin ? "📌 " : "") + (x.key || ""))),
+      mk.filter((m, i) => !planned.has(Math.round(m.t * 1000))).map((m) => { const nx = mk.find((y) => y.t > m.t); return h("div", { class: "plan miss" + (p && dirMode() ? " pick" : ""), title: "Pas encore de clip : « Trouver les kills », ou clic pour en choisir un", onclick: p && dirMode() ? () => clipPicker(m) : null, style: { left: X(m.t) + "%", width: Math.max(0.6, X(nx ? nx.t : m.t + span / 20) - X(m.t)) + "%" } }, "à remplir"); })),
     h("div", { class: "ruler" }, h("span", null, t0.toFixed(2) + " s"), h("span", null, `${plural(items.length, "plan")} / ${plural(mk.length, "coupe")}`), h("span", null, t1.toFixed(2) + " s")),
+    p && dirMode() && mk.length ? h("div", { class: "hint" }, "Clique sur un plan pour choisir son clip · 📌 = choisi par toi · hachuré = pas encore de clip") : null,
     keys.length > 1 || keys[0] ? h("div", { class: "legend" }, keys.map((k) => h("span", null, h("i", { style: { background: kcol(k) } }), `${k || "sans catégorie"} (${mk.filter((m) => m.key === k).length})`))) : null);
 }
 
@@ -570,7 +718,7 @@ function doneOf(tab, p) {
   const n = S.st.n || {}, info = S.info;
   return { home: !!n.clip, cuts: !!(info && info.markers.some(isCut)), clips: !!(p && p.items.length && p.items.length >= p.mk.length), imp: !!n.impact, snd: !!n.son, txt: !!n.texte, fin: !!n.fin }[tab];
 }
-function busyStatus() { return S.busy ? status("busy", S.busy, null, S.prog || undefined) : null; }
+function busyStatus() { return S.busy ? status("busy", S.busy, S.cancel ? [chip("arrêt…")] : [h("button", { class: "chip stop", onclick: stopAll }, "■ Arrêter")], S.prog || undefined) : null; }
 
 function viewHome(p) {
   const info = S.info, mk = p ? p.mk : [], n = S.st.n || {};
@@ -582,7 +730,7 @@ function viewHome(p) {
       Object.keys(byKey).map((k) => chip(`${byKey[k]} ${k || "sans catégorie"}`, kcol(k))).concat(n.clip ? [chip(`montage existant : ${plural(n.clip, "plan")}`)] : []));
   return [
     dirMode() && N && !root() ? setupCard() : null,
-    h("div", { class: "sec" }, h("h2", null, "Montage complet", h("small", null, S.st.comp ? "· " + S.st.comp : "")), st, track(p),
+    h("div", { class: "sec" }, h("h2", null, "Montage complet", h("small", null, S.st.comp ? "· " + S.st.comp : "")), st, track(p), dirMode() && root() ? markButtons() : null,
       h("div", { class: "tiles" },
         tile("bolt", "Impacts", () => setD("doImpacts", !D.doImpacts), { tog: true, on: D.doImpacts, tip: "Warp, flash, shake sur chaque plan" }),
         tile("sound", "Sons de kill", () => setD("doSounds", !D.doSounds), { tog: true, on: D.doSounds, tip: D.snd.file ? sndName(D.snd.file) : "Choisis un son dans l'onglet Sons" }),
@@ -610,6 +758,8 @@ function viewCuts(p) {
     list.append(h("div", { class: "li" }, h("span", { class: "k" }, m.t.toFixed(2) + " s"), h("i", { style: { width: "8px", height: "8px", borderRadius: "3px", background: kcol(k || (dirMode() ? defCat() : "")), flexShrink: 0 } }), h("span", { class: "nm" }, m.c), sel));
   });
   return [
+    dirMode() && root() ? h("div", { class: "sec" }, h("h2", null, "Poser un marqueur", h("small", null, "· à l'indicateur de temps")), markButtons(),
+      h("div", { class: "hint" }, "Place l'indicateur de temps sur ta syllabe, puis clique : le marqueur arrive déjà nommé. Ctrl+Z dans AE pour l'enlever.")) : null,
     h("div", { class: "sec" }, h("h2", null, "Coupes"), st,
       h("div", { class: "tiles" }, tile("cut", "Préparer", () => step("Coupes…", () => prepareCuts()), { disabled: !!S.busy }), tile("refresh", "Relire", () => refresh(), { disabled: !!S.busy })),
       list.childNodes.length ? list : null,
@@ -678,6 +828,24 @@ function knifePicker(c) {
       h("div", { class: "btns" }, other, h("button", { class: "btn", onclick: close }, "Fermer")))));
   pickerFill(); q.focus();
 }
+// icône d'un son choisie à la main (quand le nom du fichier ne suffit pas : xerofang, compilations…)
+function soundSkinPicker(path) {
+  loadSkinCatalog();
+  const mr = $("#modalRoot"), close = () => { mr.innerHTML = ""; pickerFill = null; };
+  const grid = h("div", { class: "kgrid" }), q = h("input", { class: "txt", placeholder: "Chercher un skin (Xerofang, Prime…)" }), cur = D.snd.skin[favKey(path)];
+  const pick = (v) => { close(); const m = Object.assign({}, D.snd.skin); if (v === undefined) delete m[favKey(path)]; else m[favKey(path)] = v; setD("snd.skin", m); };
+  pickerFill = () => {
+    grid.innerHTML = "";
+    const n = LithAuto.skinNorm(q.value), ks = guns().filter((k) => !n || LithAuto.skinNorm(k.en + " " + (k.fr || "")).includes(n)).slice(0, 160);
+    if (!SK.cat || SK.loading) grid.append(h("div", { class: "hint" }, "Chargement des skins…"));
+    ks.forEach((k) => { const loc = N.path.join(SKDIR, k.u + ".png"); grid.append(h("button", { class: "kc" + (cur === k.u ? " on" : ""), title: k.en, onclick: () => pick(k.u) }, h("img", { src: N.fs.existsSync(loc) ? fileUrl(loc) : k.icon, loading: "lazy", alt: "" }), h("span", null, k.en))); });
+  };
+  q.oninput = pickerFill;
+  mr.append(h("div", { class: "modal-bg", onmousedown: (e) => { if (e.target.classList.contains("modal-bg")) close(); } },
+    h("div", { class: "modal wide" }, h("h3", null, `Icône de « ${sndName(path)} »`), q, grid,
+      h("div", { class: "btns" }, cur ? h("button", { class: "btn", onclick: () => pick(undefined) }, "Automatique") : null, h("button", { class: "btn", onclick: () => pick("none") }, "Sans icône"), h("button", { class: "btn", onclick: close }, "Fermer")))));
+  pickerFill(); q.focus();
+}
 const safeName = (t) => String(t).replace(/[\\/:*?"<>|]+/g, "-").replace(/[. ]+$/, "").trim();
 function addSub(c, name) {
   const n = safeName(name); if (!n) return;
@@ -696,9 +864,18 @@ function viewClips(p) {
   const info = S.info, dm = dirMode(), cs = dm ? cats() : [], def = defCat(), r0 = root();
   const list = h("div", { class: "list" });
   const ktxt = (r) => { const ex = r.kills.filter((k) => k.exact).length, ap = r.kills.length - ex; return `${plural(ex, "kill")}` + (ap ? ` · ${ap} ⚠` : "") + " · " + r.kills.map((k) => (k.exact ? "" : "⚠") + k.src.toFixed(2)).join(", "); };
+  const plans = h("div", { class: "list plans" }), done = h("div", { class: "list" });
   if (dm) {
     const used = new Set(p ? p.items.map((x) => x.file) : []);
-    Object.values(S.dres).forEach((r) => { const ok = !r.why && r.kills.some((k) => k.exact); list.append(h("div", { class: "li " + (ok ? "ok" : "warn") + (used.has(r.file) ? " on" : "") }, h("span", { class: "nm", title: r.file }, r.name), h("span", { class: "st" }, r.why || ktxt(r)))); });
+    (p ? p.mk : []).forEach((m) => {
+      const x = p.items.find((y) => Math.abs(y.start - m.t) < 1e-3);
+      plans.append(h("div", { class: "li pick plan-row" + (x ? "" : " warn"), title: x ? x.file + "\nClic : choisir un autre clip" : "Clic : choisir un clip", onclick: () => clipPicker(m) },
+        h("span", { class: "k" }, m.t.toFixed(2) + " s"), h("i", { class: "kdot", style: { background: kcol(m.key) } }),
+        x ? thumbEl(x.file, x.kill) : h("span", { class: "thumb none" }, "?"),
+        h("div", { class: "nm2" }, h("div", { class: "nm" }, x ? x.name.replace(/-\d\dx?-RIFE.*$|\.mp4$/i, "") : "à remplir"), h("div", { class: "sub" }, (m.key || "sans catégorie") + (x ? ` · kill ${x.kill.toFixed(2)} s` : ""))),
+        x && x.pin ? h("span", { class: "tag" }, "📌 choisi") : null));
+    });
+    Object.values(S.dres).filter((r) => r.fps === (info && info.fps)).forEach((r) => { const ok = !r.why && r.kills.some((k) => k.exact); done.append(h("div", { class: "li " + (ok ? "ok" : "warn") + (used.has(r.file) ? " on" : "") }, h("span", { class: "nm", title: r.file }, r.name), h("span", { class: "st" }, r.why || ktxt(r)))); });
   } else (info ? info.clips : []).forEach((c) => {
     const r = S.res[c.idx], ok = r && !r.why && r.kills.some((k) => k.exact);
     list.append(h("div", { class: "li " + (r ? (ok ? "ok" : "warn") : "") }, h("span", { class: "nm" }, c.name), h("span", { class: "st" }, !r ? (c.why || "pas encore cherché") : r.why || ktxt(r))));
@@ -712,7 +889,9 @@ function viewClips(p) {
       h("div", { class: "tiles" },
         tile("search", "Trouver les kills", () => step("Kills…", () => findKills()), { disabled: !!S.busy }),
         dm ? tile("folder", "Dossier", pickRoot, { tip: r0 || "Choisir" }) : null,
+        dm ? tile("bolt", "Préparer tout", prepareAll, { disabled: !!S.busy, tip: "Analyse une fois tous les clips de tes dossiers : les montages suivants sont instantanés" }) : null,
         dm ? tile("dice", "Au hasard", () => { S.order = {}; setD("shuffle", !D.shuffle); }, { tog: true, on: D.shuffle }) : null),
+      plans.childNodes.length ? plans : null,
       list.childNodes.length ? list : null),
     h("div", { class: "sec" },
       row("Source des clips", seg([["dir", "Dossiers triés"], ["sel", "Ma sélection"]], dm ? "dir" : "sel", (v) => setD("src", v))),
@@ -722,6 +901,7 @@ function viewClips(p) {
       dm && r0 && !cs.some((c) => c.n) ? h("div", { class: "hint" }, "Pas encore de clips : range-les dans flick, kunai, dash left, dash right (bouton ↗ pour ouvrir un dossier).") : null,
       dm ? h("div", { class: "hint" }, "Les marqueurs « dash » sans côté alternent tout seuls droite / gauche : jamais deux fois le même côté de suite.") : null,
       !dm ? h("div", { class: "hint" }, "Sélectionne tes clips dans la timeline (le clip du haut passe en premier), puis « Trouver les kills ».") : null),
+    dm && done.childNodes.length ? fold("Clips analysés", plural(done.childNodes.length, "clip") + " · gardés sur le disque", [done]) : null,
     fold("Options", [D.all ? "tous les kills" : "1er kill", D.approx ? "kills ⚠ compris" : null].filter(Boolean).join(" · "), [
       row("Un plan par kill", sw(D.all, (v) => setD("all", v)), "sinon seulement le 1er kill de chaque clip"),
       row("Utiliser les kills à vérifier ⚠", sw(D.approx, (v) => setD("approx", v)), "entrée du killfeed pas retrouvée"),
@@ -770,7 +950,8 @@ function viewSnd(p) {
   fl.forEach((f) => {
     const sk = skinOf(f.path), tags = [D.snd.file === f.path ? "par défaut" : null, ...usedBy(f.path)].filter(Boolean);
     list.append(h("div", { class: "li pick snd" + (D.snd.file === f.path ? " on" : ""), title: f.path, onclick: () => setD("snd.file", f.path), ondblclick: () => play(f.path) },
-      sk.img ? h("img", { class: "skin" + (sk.ability ? " ab" : ""), src: fileUrl(sk.img), alt: "" }) : h("span", { class: "skin none" }, ic("sound", 16)),
+      h("span", { class: "skinbtn", title: "Changer l'icône (skin) de ce son", onclick: (e) => { e.stopPropagation(); soundSkinPicker(f.path); } },
+        sk.img ? h("img", { class: "skin" + (sk.ability ? " ab" : ""), src: fileUrl(sk.img), alt: "" }) : h("span", { class: "skin none" }, ic("sound", 16))),
       h("div", { class: "nm2" }, h("div", { class: "nm" }, sndName(f.path)), h("div", { class: "sub" }, [sk.name, `attaque ${attackOf(f.path)} ms`].filter(Boolean).join(" · "))),
       tags.length ? h("span", { class: "tag" }, tags.join(" · ")) : null,
       h("button", { class: "star" + (isFav(f.path) ? " on" : ""), title: isFav(f.path) ? "Retirer des favoris" : "Mettre en favori", onclick: (e) => { e.stopPropagation(); toggleFav(f.path); }, html: svg(IC.star, 15) }),
@@ -789,7 +970,7 @@ function viewSnd(p) {
           : tile("refresh", "Actualiser", () => { S.sounds = null; render(); })),
       S.assets ? status("busy", S.assets) : null,
       S.sounds.err ? h("div", { class: "hint" }, S.sounds.err) : list,
-      h("div", { class: "hint" }, "Un son par plan, posé sur la coupe et coupé à la fin du plan. Clic = son par défaut, ★ = favori (en haut de la liste), ▶ = écouter.")),
+      h("div", { class: "hint" }, "Un son par plan, posé sur la coupe et coupé à la fin du plan. Clic = son par défaut, ★ = favori (en haut de la liste), ▶ = écouter, clic sur l’icône = changer de skin.")),
     fold("Un son par catégorie", Object.keys(D.snd.byKey).length ? plural(Object.keys(D.snd.byKey).length, "catégorie") : "même son partout",
       [keys.length ? keys.map((k) => row(h("span", null, h("i", { style: { display: "inline-block", width: "8px", height: "8px", borderRadius: "3px", background: kcol(k), marginRight: "6px" } }), k || "sans catégorie"), sel(k))) : h("div", { class: "hint" }, "Les catégories apparaissent ici une fois les coupes préparées."),
        row("Décalage (images avant la coupe)", num(D.snd.offset, (v) => setD("snd.offset", v), -10, 10))]),
@@ -886,4 +1067,10 @@ async function syncTheme() {
 }
 syncTheme();
 // la comp change (marqueurs posés, sélection) : relecture quand on revient sur le panneau
-window.addEventListener("focus", () => { syncTheme(); if (!S.busy) refresh(true); });
+// Le focus arrive à l'appui du clic : relire (et redessiner) tout de suite remplaçait le bouton sous la souris et
+// le clic était perdu (ex. « Poser un marqueur » juste après avoir bougé l'indicateur de temps). On attend le relâchement.
+let ptrDown = false, focusLater = false;
+const onFocus = () => { syncTheme(); if (!S.busy) refresh(true); };
+document.addEventListener("pointerdown", () => { ptrDown = true; }, true);
+document.addEventListener("pointerup", () => { ptrDown = false; if (focusLater) { focusLater = false; setTimeout(onFocus, 80); } }, true);
+window.addEventListener("focus", () => { setTimeout(() => { if (ptrDown) focusLater = true; else onFocus(); }, 30); });

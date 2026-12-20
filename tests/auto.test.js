@@ -308,6 +308,18 @@ const rep = (n, e) => Array.from({ length: n }, () => e);
     assert.ok(list.some((f) => /blade storm/i.test(f)) && list.includes("img/tailwind.png"));
     assert.ok(JSON.parse(fs.readFileSync(P.join(__dirname, "..", "version.json"), "utf8")).files.includes("assets.json"), "assets.json dans version.json");
   }
+  // clip choisi à la main (épingle) : gardé pour sa coupe, jamais repris ailleurs
+  {
+    const it = (id, kill) => ({ id, kill, srcDur: kill + 2 });
+    const q = { flick: [it("a", 1), it("b", 1), it("c", 1)] }, byId = { a: q.flick[0], b: q.flick[1], c: q.flick[2], z: it("z", 3) };
+    const p1 = A.planTyped([{ t: 1, key: "flick" }, { t: 2, key: "flick", pin: "a" }, { t: 3, key: "flick" }], q, 60, { byId });
+    assert.deepStrictEqual(p1.clips.map((c) => c.id), ["b", "a", "c"], "a épinglé à 2 s, pas pris à 1 s");
+    assert.deepStrictEqual(p1.clips.map((c) => c.pin), [false, true, false]);
+    const p2 = A.planTyped([{ t: 1, key: "flick", pin: "z" }, { t: 2, key: "flick" }], q, 60, { byId });
+    assert.deepStrictEqual(p2.clips.map((c) => c.id), ["z", "a"], "clip épinglé venu d'un autre dossier");
+    const p3 = A.planTyped([{ t: 1, key: "flick", pin: "absent" }], q, 60, { byId });
+    assert.deepStrictEqual(p3.clips.map((c) => c.id), ["a"], "épingle introuvable : choix automatique");
+  }
   // dash : jamais deux fois le même côté de suite
   {
     const names = ["dash left", "dash out", "dash right", "flick", "kunai"], ks = (mk) => A.alternateDash(mk, names).map((m) => m.key);

@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.7";
+const VERSION = "4.8";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM

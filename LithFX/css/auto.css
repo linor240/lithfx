@@ -189,10 +189,10 @@ textarea { width: 100%; min-height: 110px; resize: vertical; border-radius: 10px
 .list.dirs { max-height: none; }
 .li.dir { padding: 6px 8px; gap: 10px; }
 .li.subdir { margin-left: 22px; }
-.li .dashic { width: 72px; height: 28px; display: grid; place-items: center; }
-.li .dashic img { height: 26px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-.li .dashic.l img { transform: scaleX(-1); }
-.li .dashic.out img { transform: rotate(-90deg); }
+.dashic { width: 72px; height: 28px; display: grid; place-items: center; }
+.dashic img { height: 26px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.dashic.l img { transform: scaleX(-1); }
+.dashic.out img { transform: rotate(-90deg); }
 .sec.setup .btn.big { height: 38px; display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; }
 .modal.wide { width: min(560px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
 .modal.wide input.txt { width: 100%; margin-bottom: 10px; }
@@ -241,3 +241,32 @@ html[data-theme="lit"] .li .play.on { box-shadow: 0 0 10px rgba(255,62,165,.5); 
 html[data-theme="lit"] .modal, html[data-theme="lit"] .toast { background: #1c1c20; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 20px 50px rgba(0,0,0,.6); }
 html[data-theme="lit"] ::-webkit-scrollbar-thumb { background: #3a3a40; background-clip: padding-box; border: 2px solid transparent; }
 html[data-theme="lit"] ::-webkit-scrollbar-thumb:hover { background: var(--a2); background-clip: padding-box; }
+
+/* ---- aperçus, choix du clip, boutons de marqueurs, arrêt (4.7) */
+.thumb { width: 88px; height: 50px; border-radius: 7px; object-fit: cover; flex-shrink: 0; background: #0d0d0f; box-shadow: inset 0 0 0 1px var(--line); }
+.thumb.none { display: grid; place-items: center; color: var(--text3); font-size: 13px; }
+.li.plan-row { padding: 5px 8px; gap: 10px; }
+.li .kdot { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; }
+.list.plans { max-height: 340px; }
+.plan.pick { cursor: pointer; } .plan.pick:hover { filter: brightness(1.2); }
+.plan.miss { font-size: 9.5px; color: var(--text2); white-space: nowrap; overflow: hidden; }
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 8px; overflow: auto; min-height: 120px; max-height: 56vh; margin-bottom: 8px; padding-right: 2px; }
+.cc { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 6px; border: 0; border-radius: 11px; background: rgba(255,255,255,.03); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; color: var(--text2); text-align: left; }
+.cc:hover { box-shadow: inset 0 0 0 1px var(--a1); color: var(--text); }
+.cc.on { box-shadow: inset 0 0 0 2px var(--a1); background: rgba(var(--a-rgb), .1); }
+.cc .thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.cc .n { max-width: 100%; font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc .s { font-size: 10px; color: var(--text3); }
+.markbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mk { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 6px; border: 0; border-radius: 10px; cursor: pointer;
+  background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line2); color: var(--text); font-size: 12px; font-weight: 500; }
+.mk:hover { background: rgba(var(--a-rgb), .14); box-shadow: inset 0 0 0 1px var(--a1); }
+.mk:active { transform: translateY(1px); }
+.mk .mi { width: 40px; height: 24px; display: grid; place-items: center; }
+.mk .mi .skin, .mk .mi img { width: 40px; height: 22px; margin: 0; object-fit: contain; }
+.mk .mi .dashic { width: 40px; height: 24px; } .mk .mi .dashic img { height: 20px; }
+.mk .mi .skin.ab { width: 22px; }
+button.chip.stop { cursor: pointer; border: 0; color: var(--err); background: rgba(255, 69, 58, .12); font-weight: 600; }
+button.chip.stop:hover { background: rgba(255, 69, 58, .22); }
+.skinbtn { cursor: pointer; border-radius: 8px; display: inline-flex; } .skinbtn:hover { box-shadow: inset 0 0 0 1px var(--line2); background: rgba(255,255,255,.04); }
+.dashic.both { display: flex; gap: 1px; } .dashic.both img { height: 14px !important; } .dashic.both img:first-child { transform: scaleX(-1); }

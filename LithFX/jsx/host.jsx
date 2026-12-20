@@ -1282,6 +1282,19 @@
             throw new Error("Coupe introuvable à " + a.t.toFixed(2) + " s");
         });
     };
+    // bouton du panneau : un marqueur nommé (kunai, dash right…) à l'indicateur de temps, sans raccourci ni renommage.
+    // Si les coupes sont déjà préparées, il devient directement une coupe « ♪ syllabe · kunai ».
+    API.autoAddMark = function (a) {
+        var c = comp(), mp = c.markerProperty, fr = c.frameDuration, t = Math.round(c.time / fr) * fr, cuts = false, i;
+        for (i = 1; i <= mp.numKeys; i++) if (/^\u266A syllabe( \u00B7 |$)/.test(mp.keyValue(i).comment)) { cuts = true; break; }
+        return undo("Marqueur " + (a.key || ""), function () {
+            var mv = new MarkerValue(cuts ? MK + "syllabe" + (a.key ? " \u00B7 " + a.key : "") : (a.key || ""));
+            try { mv.label = cuts ? 13 : 9; } catch (e) { }
+            for (i = mp.numKeys; i >= 1; i--) if (Math.abs(mp.keyTime(i) - t) < fr / 2) mp.removeKey(i);
+            mp.setValueAtTime(t, mv);
+            return { t: t, cut: cuts };
+        });
+    };
     API.pickFile = function (a) {
         var f = File.openDialog(a && a.title ? a.title : "Choisis un fichier", a && a.filter ? a.filter : "*.*");
         return f ? f.fsName : "";

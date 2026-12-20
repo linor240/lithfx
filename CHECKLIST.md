@@ -129,7 +129,7 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 ### LithFX Auto (panneau à part)
 - [x] **7.40** « Montage complet » sur 6 marqueurs (flick, kunai, dash, Kunai, sans nom) : 5 plans, 5 impacts dont 3 shake (kunai + plans courts), 5 sons (son par catégorie), 5 mots, flash/zoom/fondu. Lancé depuis le panneau dans AE le 19/12 (≈ 9 min, surtout la recherche des kills).
 - [x] **7.41** Relancer une étape (ex. Impacts) remplace ses calques au lieu d'empiler ; « Retirer » enlève tout ce qui est étiqueté « LithFX auto » (tests).
-- [ ] **7.42** Un seul Ctrl+Z annule le montage complet (groupe d'annulation unique ; vérifié en test, pas encore à la main dans AE).
+- [x] **7.42** Un seul Ctrl+Z annule le montage complet : vérifié dans AE le 20/12 (calques identiques avant / après annulation).
 - [x] **7.44** Sons : icône du skin + nom + ▶ ; Blade Storm sur les kunais, démarre pile sur la coupe (1,600 / 2,900 / 4,400 dans AE le 20/12) ; prime avancé de 10 ms ; chaque son s'arrête à la fin de son plan.
 - [ ] **7.45** À l'oreille : le Blade Storm sonne bien en démarrant sur la coupe.
 - [ ] **7.43** Rendu à juger à l'œil : force du flash, taille des paroles, shake, zoom de fin.
@@ -139,6 +139,17 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [x] **7.49** Dash : « dash » sans côté alterne droite / gauche (tests + montage réel : 2,30 s dash right, 3,70 s dash left).
 - [x] **7.50** Sons d'armes fournis (sounds/weapons, 56 mp3, 13 Mo) ; téléchargés depuis GitHub s'ils manquent après une mise à jour par le panneau (assets.json). À vérifier après publication chez un pote.
 - [x] **7.51** Corrigé : la recherche des kills pouvait rester bloquée sur un clip (rappels asynchrones de Node dans CEP) → appels synchrones ; montage complet réel de 6 plans le 20/12.
+
+### Prochaine version (pas encore publiée)
+- [x] **7.52** Kills gardés sur le disque (%APPDATA%/LithFX/kills.json, refaits si le clip change) : recherche des kills 11 s au lieu de ~10 min, piste remplie dès l'ouverture.
+- [x] **7.53** Analyse en arrière-plan (Clip Studio / ffmpeg à part, fin sondée) : le panneau ne se fige plus ; bouton « ■ Arrêter » (testé : arrêt immédiat, clips faits gardés).
+- [x] **7.54** Choisir le clip d'une coupe : clic sur un plan (piste ou liste des plans) → aperçus à l'image du kill, dossier ou tous les dossiers ; 📌 gardé par comp ; « Automatique » pour enlever (testé dans AE).
+- [x] **7.55** « Préparer tout » : analyse une fois tous les clips des dossiers (75 clips ≈ 12 min, reprend où il s'est arrêté).
+- [x] **7.56** Icône d'un son choisie à la main (clic sur l'icône) : skin, « Sans icône » ou « Automatique ».
+- [x] **7.57** Boutons « Poser un marqueur » (Coupes et Montage) : un par dossier + « dash auto » ; marqueur nommé à l'indicateur de temps (coupe directe si les coupes sont prêtes), un Ctrl+Z l'enlève (testé).
+- [x] **7.58** Piste : « à remplir » au lieu de « ? », 📌 sur les plans choisis, aide sous la piste.
+- [x] **7.60** Corrigé : le premier clic dans le panneau après la timeline était perdu (relecture de la comp au focus, pendant l'appui) → relecture après le relâchement. Reproduit puis vérifié par clic simulé (appui + focus + relâchement) le 20/12.
+- [ ] **7.59** À faire par L1NOR : « Préparer tout » une fois sur ses dossiers, puis juger le choix des clips à l'usage.
 
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.

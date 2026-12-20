@@ -156,7 +156,10 @@
   function planTyped(marks, queues, fps, opt) {
     opt = opt || {};
     const fr = 1 / fps, minDur = (opt.minFrames || 6) * fr, from = opt.from == null ? -1 : opt.from - fr / 2;
-    const m = marks.map((x) => ({ t: Math.round(x.t * fps) / fps, key: x.key })).sort((a, b) => a.t - b.t)
+    // x.pin : clip choisi à la main pour cette coupe (id d'un kill, cherché dans opt.byId) ; jamais repris ailleurs
+    const byId = opt.byId || {}, pinned = {};
+    marks.forEach((x) => { if (x.pin) pinned[x.pin] = true; });
+    const m = marks.map((x) => ({ t: Math.round(x.t * fps) / fps, key: x.key, pin: x.pin })).sort((a, b) => a.t - b.t)
       .filter((x, i, a) => !i || x.t - a[i - 1].t > fr / 2);
     const gaps = m.slice(1).map((x, k) => x.t - m[k].t).sort((a, b) => a - b), lastDur = opt.lastDur || (gaps.length ? gaps[gaps.length >> 1] : 1);
     const pos = {}, used = {}, out = [], skipped = [];
@@ -165,10 +168,12 @@
       const start = m[i].t, end = i + 1 < m.length ? m[i + 1].t : Math.round((start + lastDur) * fps) / fps, q = queues[m[i].key] || [];
       if (end - start < minDur - 1e-6) { skipped.push({ t: start, key: m[i].key, why: "coupe trop courte" }); continue; }
       let c = null;
-      while ((pos[m[i].key] || 0) < q.length) { const k = q[pos[m[i].key] = (pos[m[i].key] || 0)]; pos[m[i].key]++; if (!used[k.id] && k.srcDur - k.kill - fr >= 2 * fr) { c = k; break; } }
+      const pk = m[i].pin && byId[m[i].pin];
+      if (pk && !used[pk.id] && pk.srcDur - pk.kill - fr >= 2 * fr) c = pk;
+      while (!c && (pos[m[i].key] || 0) < q.length) { const k = q[pos[m[i].key] = (pos[m[i].key] || 0)]; pos[m[i].key]++; if (!used[k.id] && !pinned[k.id] && k.srcDur - k.kill - fr >= 2 * fr) { c = k; break; } }
       if (c) used[c.id] = true;
       if (!c) { skipped.push({ t: start, key: m[i].key, why: `plus de clip « ${m[i].key} »` }); continue; }
-      out.push({ id: c.id, start, end, kill: c.kill, key: m[i].key, frames: Math.round((end - start) * fps), slow: Math.min(1, (c.srcDur - c.kill - fr) / (end - start)) });
+      out.push({ id: c.id, start, end, kill: c.kill, key: m[i].key, pin: !!pk && c === pk, frames: Math.round((end - start) * fps), slow: Math.min(1, (c.srcDur - c.kill - fr) / (end - start)) });
     }
     return { clips: out, skipped };
   }
@@ -256,7 +261,40 @@
   }
   // Dans un panneau CEP, les rappels asynchrones de child_process ne reviennent pas toujours (l'analyse restait
   // bloquée sur un clip) : on lance en synchrone (spawnSync), après avoir rendu la main pour afficher la progression.
+  // N.bg (panneau, Windows) : le programme tourne à part, ses sorties vont dans des fichiers et on sonde sa fin
+  // (process.kill(pid, 0)) : le panneau ne se fige plus et l'analyse s'arrête avec stopJobs().
+  const JOBS = new Set();
+  function stopJobs() { JOBS.forEach((j) => { j.cancel = true; try { j.kill(); } catch (e) { } }); }
+  function runBg(N, cmd, args, opt) {
+    return new Promise((res) => {
+      const id = "lithfx-" + Date.now() + "-" + Math.random().toString(36).slice(2), fo = N.path.join(N.os.tmpdir(), id + ".out"), fe = fo.replace(/\.out$/, ".err");
+      let p, o, e;
+      try {
+        o = N.fs.openSync(fo, "w"); e = N.fs.openSync(fe, "w");
+        p = N.cp.spawn(cmd, args, { cwd: opt.cwd, env: opt.env, windowsHide: true, stdio: ["ignore", o, e] });
+      } catch (x) { try { N.fs.closeSync(o); N.fs.closeSync(e); } catch (y) { } return res({ err: x }); }
+      N.fs.closeSync(o); N.fs.closeSync(e);
+      const t0 = Date.now(), job = { kill: () => N.proc.kill(p.pid) };
+      JOBS.add(job);
+      const done = (err) => {
+        JOBS.delete(job);
+        let out = null, errOut = null;
+        try { out = N.fs.readFileSync(fo); errOut = N.fs.readFileSync(fe); } catch (x) { }
+        try { N.fs.unlinkSync(fo); N.fs.unlinkSync(fe); } catch (x) { }
+        res({ err, out, errOut });
+      };
+      const tick = () => {
+        if (job.cancel) return done(new Error("annulé"));
+        let alive = !!p.pid; try { if (alive) N.proc.kill(p.pid, 0); } catch (x) { alive = false; }
+        if (!alive) return done(null);
+        if (opt.timeout && Date.now() - t0 > opt.timeout) { try { job.kill(); } catch (x) { } return done(new Error("trop long")); }
+        setTimeout(tick, 120);
+      };
+      setTimeout(tick, 60);
+    });
+  }
   function run(N, cmd, args, opt) {
+    if (N.bg && N.proc && N.os && /^win/.test(N.os.platform())) return runBg(N, cmd, args, opt || {});
     return new Promise((res) => setTimeout(() => {
       let r; try { r = N.cp.spawnSync(cmd, args, Object.assign({ windowsHide: true }, opt)); } catch (e) { r = { error: e }; }
       res({ err: r.error || (r.status ? new Error("code " + r.status) : null), out: r.stdout, errOut: r.stderr });
@@ -380,7 +418,7 @@
     return best;
   }
   const api = { onsetFromPcm, soundOnset, soundPreset, SOUND_PRESETS, matchSkin, skinNorm, isGold, entryIsMine, scanKills, cutPoints, isTeal, isRed, feedBottom, killerSide, refineKill, planEdit, planTyped, matchCats, dashSide, alternateDash,
-                csFind, csKey, csReadCache, csExclus, originName, operatorReason, csAnalyse, findFfmpeg, fileToSource, extractFeed, fineKill, preciseKills, FEED, LAPSE_LAG };
+                csFind, csKey, csReadCache, csExclus, originName, operatorReason, csAnalyse, findFfmpeg, fileToSource, extractFeed, fineKill, preciseKills, FEED, LAPSE_LAG, run, stopJobs };
   // Node (tests) : module.exports. Panneau CEP : Node y est activé, donc « module » existe aussi ; on expose toujours
   // LithAuto sur la fenêtre, sinon les panneaux ne le voient pas (bug de la 4.6 : Montage auto jamais affiché)
   if (typeof module !== "undefined" && module.exports) module.exports = api;

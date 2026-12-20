@@ -149,6 +149,30 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [x] **7.57** Boutons « Poser un marqueur » (Coupes et Montage) : un par dossier + « dash auto » ; marqueur nommé à l'indicateur de temps (coupe directe si les coupes sont prêtes), un Ctrl+Z l'enlève (testé).
 - [x] **7.58** Piste : « à remplir » au lieu de « ? », 📌 sur les plans choisis, aide sous la piste.
 - [x] **7.60** Corrigé : le premier clic dans le panneau après la timeline était perdu (relecture de la comp au focus, pendant l'appui) → relecture après le relâchement. Reproduit puis vérifié par clic simulé (appui + focus + relâchement) le 20/12.
+
+### Autocritique ergonomie / prise en main / esthétique (pas encore publié)
+- [x] **7.61** Deux mots seulement : coupe (le moment) et clip (ce qu'on y met) ; « plan », « syllabe », « marqueur » retirés des textes du panneau.
+- [x] **7.62** Même état partout (Montage et Clips) : « Prêt · 6 clips pour 6 coupes » ou « il en manque N, cherchés au lancement ».
+- [x] **7.63** Onglets : pastille orange seulement quand il manque quelque chose (dossier, clips à préparer, son, paroles), avec la raison au survol.
+- [x] **7.64** Tuiles Impacts / Sons / Paroles / Finitions : case cochée visible et titre « Ajouter au montage ».
+- [x] **7.65** « Montage complet » une seule fois à l'écran (titre = nom de la comp, toast « Fait : … »).
+- [x] **7.66** Noms de clips courts (« 4k kunai »), nom complet au survol.
+- [x] **7.67** Carte « Pour commencer » (dossier, rangement, préparation, coupes) tant que tout n'est pas prêt ; ensuite une ligne « N clips jamais analysés · Préparer ~M min ».
+- [x] **7.68** « Préparer N clips · ~M min » proposé dans l'état de l'onglet Clips.
+- [x] **7.69** Masquer un dossier (œil) : il ne sert plus aux coupes ni aux boutons, réaffichable en bas de la liste.
+- [x] **7.70** Piste : plus rien ne dépasse du cadre ; place pour la dernière coupe sans clip.
+- [x] **7.71** Textes secondaires plus lisibles (gris plus clairs, tailles +0,5 px).
+- [x] **7.72** Boutons de coupe compacts sur Montage (pleine taille dans Coupes).
+- [x] **7.73** Rose réservé à l'action principale et à l'onglet actif ; sélections en blanc neutre.
+- [ ] **7.74** À juger par L1NOR à l'usage (vérifié dans AE par captures, clic réel sur les boutons et masquage d'un dossier).
+
+### LithFX Auto « premium » (pas encore publié)
+- [x] **7.75** Identité propre : cristal holographique animé, badge AUTO, « studio de montage », accent holo (magenta → violet → bleu) réservé au logo, au badge et au bouton principal, grain léger + lueur.
+- [x] **7.76** Piste maîtresse en tête : forme d'onde de la musique (calque audio le plus long, hors sons du montage ; ffmpeg, gardée dans %APPDATA%/LithFX/waves), miniature du clip dans chaque bloc, indicateur de temps d'AE en direct (300 ms).
+- [x] **7.77** Mouvement : les blocs se remplissent un par un, balayage de la piste pendant le travail, cases qui « pop », boutons qui réagissent au clic, reflet sur le gros bouton.
+- [x] **7.78** Écran de fin « Montage prêt » : récap (clips, impacts, sons, mots, durée), Lire (aperçu dans AE), Annuler (le Ctrl+Z du montage), Fermer.
+- [x] **7.79** Vitrine dans LithFX > Musique > Montage auto : cristal, badge AUTO, mini-piste animée.
+- [ ] **7.80** Pas testé dans AE : « Lire » et « Annuler » de l'écran de fin sur un vrai montage, forme d'onde sur une comp avec musique (vérifiée avec une musique simulée).
 - [ ] **7.59** À faire par L1NOR : « Préparer tout » une fois sur ses dossiers, puis juger le choix des clips à l'usage.
 
 ## 8. Panneau et confort

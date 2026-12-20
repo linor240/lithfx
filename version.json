@@ -1,12 +1,13 @@
 {
-  "version": "4.8",
+  "version": "5.0",
   "notes": [
-    "LithFX Auto : les kills sont gardés sur le disque, la recherche des kills ne prend plus que quelques secondes après la première fois",
-    "Choisis le clip de chaque coupe : clic sur un plan, aperçus à l'image du kill, 📌 pour le garder",
-    "Boutons « Poser un marqueur » : un par dossier (+ dash auto), le marqueur arrive déjà nommé à l'indicateur de temps",
-    "« Préparer tout » analyse une fois tous les clips de tes dossiers ; bouton Arrêter pendant l'analyse, le panneau ne se fige plus",
-    "Icône d'un son de kill choisie à la main (clic sur l'icône)",
-    "Corrigé : le premier clic dans le panneau après la timeline était perdu"
+    "LithFX Auto a sa propre identité : cristal, badge AUTO, accent holographique",
+    "Nouvelle piste en tête : forme d'onde de ta musique, miniature de chaque clip, indicateur de temps d'AE en direct",
+    "Écran « Montage prêt » à la fin : récap, Lire (aperçu) et Annuler",
+    "Carte « Pour commencer » et « Préparer N clips · ~M min » proposé au bon moment",
+    "Plus clair : coupe = le moment, clip = ce qu'on y met ; noms de clips courts ; cases visibles sur les tuiles",
+    "Masquer un dossier qui ne sert pas aux coupes (œil, onglet Clips)",
+    "Plus lisible et plus sobre : textes plus clairs, rose réservé au bouton principal, piste qui ne déborde plus"
   ],
   "restart": false,
   "files": [

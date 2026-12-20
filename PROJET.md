@@ -198,6 +198,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 | 4.6 | 19/12 | Musique > Montage auto (avec Clip Studio) : kills de mes dossiers triés calés à l'image sur mes coupes, plein écran, speed ramp ; correctif du speed ramp sur un clip sans Time Remap |
 | 4.7 | 19/12 | Panneau à part « LithFX Auto » (auto.html, js/autopanel.js) : Montage complet en un clic (clips, impacts, sons de kill, paroles, finitions, un seul Ctrl+Z) ; marqueurs nommés « kunai » / « flick » / « dash » ; kills calés à l'image source près ; LithAuto exposé sur window (l'entrée Montage auto n'apparaissait pas en 4.6) ; dossier principal (structure créée par LithFX), sous-dossiers par couteau avec icônes, dash alternés droite/gauche, sons d'armes fournis (sounds/weapons + assets.json), ★ favoris |
 | 4.8 | 20/12 | LithFX Auto : kills gardés sur le disque (kills.json), analyse en arrière-plan avec bouton Arrêter, « Préparer tout », choix du clip par coupe avec aperçus et 📌, boutons « Poser un marqueur » (+ dash auto), icône de son choisie à la main ; corrigé : premier clic perdu après la timeline |
+| 5.0 | 20/12 | LithFX Auto « premium » : identité (cristal holo, badge AUTO), piste maîtresse (forme d'onde, miniatures, indicateur de temps en direct), écran « Montage prêt » (Lire / Annuler), vitrine dans LithFX ; autocritique : vocabulaire coupe / clip, état unique, pastilles « à faire », carte Pour commencer, dossiers masquables, lisibilité, fondu du bas pleine largeur |
 
 ---
 

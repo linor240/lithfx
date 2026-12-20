@@ -932,6 +932,35 @@
         clips.sort(function (x, y) { return x.idx - y.idx; });
         return { fps: c.frameRate, time: c.time, dur: c.duration, markers: compMarkers(c), clips: clips };
     };
+    // indicateur de temps de la comp active (piste de LithFX Auto, lu en direct ; -1 sans comp)
+    API.autoTime = function () {
+        var c = app.project ? app.project.activeItem : null;
+        return (c instanceof CompItem) ? c.time : -1;
+    };
+    // musique de la comp pour la forme d'onde : le calque audio seul le plus long (pas un son de kill posé par le montage)
+    API.autoMusic = function () {
+        var c = comp(), L = null, best = 0, i, x;
+        for (i = 1; i <= c.numLayers; i++) {
+            x = c.layer(i);
+            if (!isAudioLayer(x) || x.hasVideo || /^LithFX auto/.test(x.comment || "")) continue;
+            if (x.outPoint - x.inPoint > best) { best = x.outPoint - x.inPoint; L = x; }
+        }
+        if (!L) return null;
+        var f = L.source.mainSource.file;
+        if (!f.exists) return null;
+        return { path: f.fsName, name: L.name, start: L.startTime, stretch: L.stretch, inPoint: L.inPoint, outPoint: L.outPoint };
+    };
+    // « Annuler » sur l'écran de fin : le Ctrl+Z du montage (un seul groupe d'annulation)
+    API.autoUndo = function () { app.executeCommand(16); return true; };
+    // « Lire » sur l'écran de fin : indicateur au début du montage puis aperçu (commande Play Current Preview)
+    API.autoPreview = function (a) {
+        var c = comp(), id = 0, names = ["Play Current Preview", "Lire l'aper\u00E7u actuel", "Lire l\u2019aper\u00E7u actuel"], i;
+        if (a && a.t !== undefined) c.time = Math.max(0, Math.min(c.duration, a.t));
+        try { c.openInViewer(); } catch (e) { }
+        for (i = 0; i < names.length && !id; i++) { try { id = app.findMenuCommandId(names[i]); } catch (e2) { } }
+        if (id) app.executeCommand(id);
+        return { played: !!id };
+    };
     // coupes : remplace les marqueurs « ♪ syllabe » et « ♪ temps » (les autres ♪ — DROP, fort… — restent)
     API.autoCuts = function (a) {
         var c = comp();

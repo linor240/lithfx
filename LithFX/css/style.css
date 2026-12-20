@@ -741,3 +741,20 @@ html[data-theme="lit"] .rlab.neg { color: #a0a0ab; }
 .autostep { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
 .autonum { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex-shrink: 0;
   background: linear-gradient(120deg, #5ff2d6, #4b7bff); color: #071022; }
+
+/* ---- vitrine LithFX Auto (Musique > Montage auto) : son identité à elle, un cran au-dessus */
+.card.autoshow, html[data-theme] .card.autoshow { position: relative; overflow: hidden; background: linear-gradient(160deg, rgba(163,91,255,.10), rgba(255,98,182,.04) 45%, transparent 70%), var(--card, #1e1e21);
+  box-shadow: inset 0 0 0 1px rgba(163,91,255,.28), 0 10px 30px rgba(0,0,0,.35); }
+.ash-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ash-crystal { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 6px 18px rgba(163,91,255,.3); flex-shrink: 0; }
+.ash-crystal svg { filter: drop-shadow(0 0 6px rgba(163,91,255,.6)); }
+.ash-name { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; }
+.ash-badge { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .16em; padding: 3px 7px; border-radius: 6px; color: #fff;
+  background: linear-gradient(110deg, #ff62b6, #a35bff 50%, #4fb3ff); background-size: 200% 100%; animation: ashSheen 6s linear infinite; box-shadow: 0 0 12px rgba(163,91,255,.45); }
+@keyframes ashSheen { to { background-position: 200% 0; } }
+.ash-track { position: relative; height: 26px; border-radius: 8px; background: #121214; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); margin-bottom: 8px; overflow: hidden; }
+.ash-b { position: absolute; top: 4px; bottom: 4px; border-radius: 4px; opacity: 0; animation: ashFill 4.2s ease-in-out infinite; }
+@keyframes ashFill { 0%, 6% { opacity: 0; transform: scaleY(.3); } 14%, 82% { opacity: .95; transform: none; } 94%, 100% { opacity: 0; } }
+.ash-cti { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.8); animation: ashCti 4.2s linear infinite; }
+@keyframes ashCti { from { left: 0; } to { left: 100%; } }
+.ash-pitch { margin-bottom: 4px; }

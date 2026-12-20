@@ -38,6 +38,7 @@ const IC = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   wand: '<path d="M4 20L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.7 1.3L21 13l-1.3.7L19 15l-.7-1.3L17 13l1.3-.7z"/>',
+  play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
   eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
   ramp: '<path d="M3 18c4 0 5-12 9-12s5 12 9 12"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -48,6 +49,12 @@ const IC = {
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="15" cy="15" r="1"/><circle cx="15" cy="9" r="1"/><circle cx="9" cy="15" r="1"/>',
 };
 const plural = (n, w, ws) => `${n} ${n > 1 ? (ws || w + "s") : w}`;
+// « 4k kunai-00.00.30.233-00.00.31.493-4x-RIFE-RIFE4.0-240fps.mp4 » → « 4k kunai »
+function shortName(n) {
+  const b = String(n || "").split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  const r = b.replace(/-\d{2}\.\d{2}\.\d{2}\.\d{3}.*$/, "").replace(/-\d+x-RIFE.*$/i, "").replace(/-RIFE.*$/i, "").replace(/[-_ ]\d+ ?fps$/i, "").replace(/\.DVR$/i, "").trim();
+  return r || b;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ============================================================ pont avec After Effects
@@ -74,7 +81,7 @@ const extImg = (rel) => (N && EXT ? N.path.join(EXT, rel) : "");
 
 // ============================================================ réglages (fichier à part : LithFX/auto.json)
 const DEF = {
-  tab: "home", src: "dir", dir: "", cat: "", sub: {}, pins: {}, shuffle: false, all: true, approx: false, ramp: true, fill: true, fromCTI: false, combler: false, replace: true,
+  tab: "home", src: "dir", dir: "", cat: "", sub: {}, pins: {}, hidden: [], shuffle: false, all: true, approx: false, ramp: true, fill: true, fromCTI: false, combler: false, replace: true,
   doImpacts: true, doSounds: true, doTexts: false, doFinish: true,
   imp: { arrive: true, cut: true, flash: true, wiggle: true, shake: true, shortFrames: 13, shakeKeys: ["kunai"], off: [], shakeAmp: 40, shakeFrames: 12, sapphire: true, flashPeak: 3.24 },
   snd: { folder: "", file: "", byKey: {}, offset: 0, cut: true, att: {}, auto: {}, bladeSet: false, fav: [], favOnly: false, skin: {} },
@@ -171,7 +178,11 @@ function seg(opts, v, on) { return h("div", { class: "seg" }, opts.map(([val, t]
 function num(v, on, min, max) { const i = h("input", { class: "num", type: "number", value: v, min, max }); i.onchange = () => { const n = Math.max(min, Math.min(max, parseFloat(i.value) || 0)); on(n); }; return i; }
 const row = (lab, ctl, small) => h("div", { class: "row" }, h("span", { class: "lab" }, lab, small ? h("small", null, small) : null), ctl);
 function fold(title, sub, kids, open) { const d = h("details", { class: "fold" }, h("summary", null, title, sub ? h("small", null, sub) : null), h("div", { class: "in" }, kids)); if (open) d.open = true; return d; }
-function tile(icon, label, onclick, opts = {}) { return h("button", { class: "tile" + (opts.tog ? " tog" : "") + (opts.on ? " on" : ""), disabled: !!opts.disabled, title: opts.tip || null, onclick }, ic(icon, 20), label); }
+const TOGP = {};
+function tile(icon, label, onclick, opts = {}) {
+  const ch = opts.tog && TOGP[label] !== undefined && TOGP[label] !== !!opts.on; if (opts.tog) TOGP[label] = !!opts.on;
+  return h("button", { class: "tile" + (opts.tog ? " tog" : "") + (opts.on ? " on" : "") + (ch ? " pop" : ""), disabled: !!opts.disabled, title: opts.tip || null, onclick, "aria-pressed": opts.tog ? String(!!opts.on) : null },
+  opts.tog ? h("span", { class: "chk" }, opts.on ? "✓" : "") : null, ic(icon, 20), label); }
 function status(kind, text, chips, prog) {
   return h("div", { class: "status " + kind }, h("div", { class: "t" }, text),
     chips && chips.length ? h("div", { class: "chips" }, chips) : null,
@@ -211,7 +222,9 @@ const knifeCat = (name) => /flick|couteau|knife/i.test(name) || !!LithAuto.dashS
 const vids = (d) => { try { return N.fs.readdirSync(d).filter((x) => VIDEO.test(x)); } catch (e) { return []; } };
 let catsCache = null;
 // chaque catégorie : vidéos rangées directement + sous-dossiers (couteaux), 1 niveau
-function cats() {
+const isHidden = (name) => (D.hidden || []).includes(name);
+const cats = () => allCats().filter((c) => !isHidden(c.name));
+function allCats() {
   const r = root(); if (!r) return [];
   if (catsCache && catsCache.r === r && Date.now() - catsCache.t < 4000) return catsCache.v;
   let v = [];
@@ -258,6 +271,21 @@ function markKeys(info) {
   });
   return dm ? LithAuto.alternateDash(mk, names) : mk;
 }
+let todoC = null;
+function todoClips() {
+  const info = S.info; if (!info || !N || !dirMode() || !root()) return { all: 0, todo: [] };
+  const k = root() + "|" + info.fps + "|" + (D.hidden || []).join(","); if (todoC && todoC.k === k && Date.now() - todoC.t < 5000) return todoC.v;
+  const fl = [...new Set(cats().flatMap((c) => files(c.name)))], v = { all: fl.length, todo: fl.filter((f) => !hydrate(f, info.fps)) };
+  todoC = { k, t: Date.now(), v }; return v;
+}
+const prepMin = (n) => Math.max(1, Math.round(n * 10 / 60));
+const prepLabel = (n) => `Préparer ${plural(n, "clip")} · ~${prepMin(n)} min`;
+// un seul état « clips / coupes », le même partout (Montage et Clips)
+function fillState(p) {
+  const need = p ? p.mk.length : 0, have = p ? Math.min(p.items.length, need) : 0, miss = need - have;
+  if (!need) return null;
+  return { need, have, miss, text: miss ? `${have} clip${have > 1 ? "s" : ""} sur ${plural(need, "coupe")} · il en manque ${miss}, cherché${miss > 1 ? "s" : ""} au lancement` : `Prêt · ${plural(have, "clip")} pour ${plural(need, "coupe")}` };
+}
 // choisir le dossier principal : LithFX crée les catégories qui manquent
 async function pickRoot() {
   let d; try { d = await call("pickClipFolder", { folder: root() || D.dir }); } catch (e) { toast(e.message, true); return; }
@@ -296,7 +324,7 @@ async function prepareCuts(silent) {
       cuts.forEach((c) => { const s0 = syl.find((x) => Math.abs(x.t - c.t) < fr / 2); if (s0 && s0.cat) c.cat = s0.cat; });
     }
   }
-  if (!cuts.length) { toast("Aucune coupe : pose tes marqueurs (touche * pendant la lecture) là où tu veux couper", true); return false; }
+  if (!cuts.length) { toast("Aucune coupe : pose-les avec les boutons, ou * pendant la lecture", true); return false; }
   const n = await call("autoCuts", { cuts });
   await refresh(true);
   const typed = {}; cuts.forEach((c) => { if (c.cat) typed[c.cat] = (typed[c.cat] || 0) + 1; });
@@ -318,7 +346,7 @@ async function findKills(silent) {
     const from = D.fromCTI ? info.time - 1e-3 : -1, want = {};
     markKeys(info).filter((m) => m.t > from && !(m.pin && pinItem(m.pin, info.fps))).forEach((m) => { want[m.key] = (want[m.key] || 0) + 1; });
     const keys = Object.keys(want), need = keys.reduce((a, k) => a + want[k], 0);
-    if (!need && !markKeys(info).length) { toast("Prépare d'abord les coupes : il faut un marqueur par plan", true); return false; }
+    if (!need && !markKeys(info).length) { toast("Pose d'abord tes coupes", true); return false; }
     const short = []; let doneN = 0;
     for (const key of keys) {
       let got = 0, i = 0; const fl = files(key);
@@ -326,7 +354,7 @@ async function findKills(silent) {
         if (got >= want[key] || S.cancel) break; i++;
         let r = hydrate(f, info.fps);
         if (!r) {
-          S.busy = `Kills « ${key} » · clip ${i}/${fl.length} · ${N.path.basename(f).slice(0, 32)}`; S.prog = (doneN + got) / need; render();
+          S.busy = `Recherche « ${key} » · clip ${i}/${fl.length} · ${shortName(f).slice(0, 32)}`; S.prog = (doneN + got) / need; render();
           r = await analyseOne(f, info.fps, cache); if (!r) break;
         }
         if (!r.why) got += keep(r).filter((k) => !isPinned(f, k)).length;
@@ -336,8 +364,9 @@ async function findKills(silent) {
     }
     S.busy = ""; S.prog = 0; render();
     if (S.cancel) return false;
-    if (short.length) toast(`Pas assez de kills : ${short.join(", ")}`, true);
-    else if (!silent) toast(`${plural(need, "plan")} prêt${need > 1 ? "s" : ""} (${keys.map((k) => want[k] + " " + k).join(", ")})`);
+    todoC = null;
+    if (short.length) toast(`Pas assez de clips : ${short.join(", ")}`, true);
+    else if (!silent) toast(`${plural(need, "clip")} prêt${need > 1 ? "s" : ""} (${keys.map((k) => want[k] + " " + k).join(", ")})`);
     return true;
   }
   if (!info.clips.length) { toast("Sélectionne tes clips dans la timeline", true); return false; }
@@ -414,7 +443,7 @@ async function step(label, fn) {
 }
 function summary(r) {
   const out = [];
-  if (r.edit) out.push(`${plural(r.edit.done, "plan")}` + (r.edit.ramped ? ` (ramp ${r.edit.ramped})` : ""));
+  if (r.edit) out.push(`${plural(r.edit.done, "clip")}` + (r.edit.ramped ? ` (ramp ${r.edit.ramped})` : ""));
   if (r.impacts) out.push(`${plural(r.impacts.impacts, "impact")}` + (r.impacts.shakes ? ` dont ${r.impacts.shakes} shake` : ""));
   if (r.sounds) out.push(`${plural(r.sounds.sounds, "son")}`);
   if (r.texts) out.push(`${plural(r.texts.texts, "mot")}`);
@@ -426,30 +455,53 @@ async function full() {
   if (S.busy) return;
   let info = await refresh(); if (!info) return;
   if (!info.markers.some(isCut)) {
-    if (!info.markers.some(isHand)) { toast("Pose d'abord tes marqueurs de coupe (touche * pendant la lecture)", true); return; }
+    if (!info.markers.some(isHand)) { toast("Pose d'abord tes coupes (boutons, ou * pendant la lecture)", true); return; }
     if (!(await prepareCuts(true))) return;
   }
   if (!(await findKills(true))) return;
   const p = plan();
-  if (!p || !p.items.length) { toast(p && p.skipped[0] ? "Aucun plan possible : " + p.skipped[0].why : "Aucun plan possible", true); return; }
-  if (S.st.n.clip && D.replace && !(await confirmBox("Remplacer le montage auto ?", `Cette comp a déjà un montage auto (${plural(S.st.n.clip, "plan")}). Il sera remplacé par le nouveau. Un Ctrl+Z revient en arrière.`, "Remplacer"))) return;
+  if (!p || !p.items.length) { toast(p && p.skipped[0] ? "Aucun clip à poser : " + p.skipped[0].why : "Aucun clip à poser", true); return; }
+  if (S.st.n.clip && D.replace && !(await confirmBox("Remplacer le montage auto ?", `Cette comp a déjà un montage auto (${plural(S.st.n.clip, "clip")}). Il sera remplacé par le nouveau. Un Ctrl+Z revient en arrière.`, "Remplacer"))) return;
   await step("Montage en cours…", async () => {
     const r = await call("autoBuild", { items: p.items, ramp: D.ramp ? RAMP : null, fill: D.fill, replace: D.replace, bin: "Montage auto · " + (dirMode() ? p.keys.join(" + ") : "clips"),
       impacts: D.doImpacts ? impArgs() : null, sounds: D.doSounds && (D.snd.file || Object.keys(D.snd.byKey).length) ? sndArgs() : null,
       texts: D.doTexts && words().length ? txtArgs() : null, finish: D.doFinish ? D.fin : null });
     const sk = (r.edit.skipped || []).concat(p.skipped);
     S.res = {};
-    toast("Montage complet : " + summary(r) + (sk.length ? ` · ${sk.length} ignoré(s) : ${sk[0].why}` : ""), !r.edit.done);
+    if (r.edit.done) doneScreen(r, p, sk); else toast("Aucun clip posé" + (sk.length ? " : " + sk[0].why : ""), true);
   });
+}
+// écran de fin du montage : récap, « Lire » (aperçu dans AE) et « Annuler » (le Ctrl+Z du montage)
+function doneScreen(r, p, sk) {
+  const mr = $("#modalRoot"), close = () => { mr.innerHTML = ""; document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  const t0 = Math.min(...p.items.map((x) => x.start)), t1 = Math.max(...p.items.map((x) => x.end));
+  const stat = (n, l) => h("div", { class: "dstat" }, h("b", null, String(n)), h("span", null, l));
+  const stats = [stat(r.edit.done, r.edit.done > 1 ? "clips" : "clip")];
+  if (r.impacts) stats.push(stat(r.impacts.impacts, "impacts" + (r.impacts.shakes ? ` · ${r.impacts.shakes} shake` : "")));
+  if (r.sounds) stats.push(stat(r.sounds.sounds, r.sounds.sounds > 1 ? "sons" : "son"));
+  if (r.texts) stats.push(stat(r.texts.texts, r.texts.texts > 1 ? "mots" : "mot"));
+  stats.push(stat((t1 - t0).toFixed(1) + " s", "de montage"));
+  mr.append(h("div", { class: "modal-bg done-bg", onmousedown: (e) => { if (e.target.classList.contains("modal-bg")) close(); } },
+    h("div", { class: "modal done" },
+      h("div", { class: "dcheck", html: '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>' }),
+      h("h3", null, "Montage prêt"),
+      h("p", null, [r.edit.ramped ? `speed ramp sur ${r.edit.ramped}` : null, r.finish ? "finitions posées" : null, sk.length ? `${sk.length} coupe${sk.length > 1 ? "s" : ""} ignorée${sk.length > 1 ? "s" : ""} : ${sk[0].why}` : null].filter(Boolean).join(" · ") || "Tout est posé dans ta comp."),
+      h("div", { class: "dstats" }, stats),
+      h("div", { class: "btns" },
+        h("button", { class: "btn", title: "Le Ctrl+Z du montage : tout revient comme avant", onclick: async () => { close(); try { await call("autoUndo"); await refresh(true); toast("Montage annulé"); } catch (e) { toast(e.message, true); } } }, "Annuler"),
+        h("button", { class: "btn", onclick: close }, "Fermer"),
+        h("button", { class: "btn main", onclick: async () => { close(); try { const q = await call("autoPreview", { t: t0 }); if (!q.played) toast("Indicateur au début du montage : Espace pour lire"); } catch (e) { toast(e.message, true); } } }, ic("play", 14), "Lire")))));
+  document.addEventListener("keydown", esc);
 }
 async function montageOnly() {
   const info = await refresh(); if (!info) return;
   const p = plan();
   if (!p.marks.length) { toast("Prépare d'abord les coupes", true); return; }
-  if (!p.items.length) { toast(p.kills.length ? "Aucun plan possible : " + (p.skipped[0] ? p.skipped[0].why : "pas assez de marqueurs") : "Trouve d'abord les kills", true); return; }
+  if (!p.items.length) { toast(p.kills.length ? "Aucun clip à poser : " + (p.skipped[0] ? p.skipped[0].why : "pas assez de coupes") : "Cherche d'abord les clips", true); return; }
   await step("Montage…", async () => {
     const r = await call("autoEdit", { items: p.items, ramp: D.ramp ? RAMP : null, fill: D.fill, bin: "Montage auto · " + (dirMode() ? p.keys.join(" + ") : "clips") });
-    S.res = {}; toast(`${plural(r.done, "plan")} monté${r.done > 1 ? "s" : ""}` + (r.skipped.length ? ` · ${r.skipped.length} ignoré(s)` : ""), !r.done);
+    S.res = {}; toast(`${plural(r.done, "clip")} posé${r.done > 1 ? "s" : ""}` + (r.skipped.length ? ` · ${r.skipped.length} ignoré(s)` : ""), !r.done);
   });
 }
 const runImpacts = () => step("Impacts…", async () => { const r = await call("autoImpacts", impArgs()); toast(`${plural(r.impacts, "impact")} posé${r.impacts > 1 ? "s" : ""}` + (r.shakes ? ` · ${r.shakes} shake` : "") + (r.sapphire ? " · Sapphire" : " · effets natifs")); });
@@ -462,7 +514,7 @@ const runFinish = () => step("Finitions…", async () => { const r = await call(
 async function clearAll() {
   const n = Object.values(S.st.n || {}).reduce((a, b) => a + b, 0);
   if (!n) { toast("Pas de montage auto dans cette comp"); return; }
-  if (!(await confirmBox("Retirer le montage auto ?", `${plural(n, "calque")} créés par LithFX Auto seront retirés de cette comp (tes marqueurs restent). Un Ctrl+Z revient en arrière.`, "Retirer"))) return;
+  if (!(await confirmBox("Retirer le montage auto ?", `${plural(n, "calque")} créés par LithFX Auto seront retirés de cette comp (tes coupes restent). Un Ctrl+Z revient en arrière.`, "Retirer"))) return;
   await step("Nettoyage…", async () => { const r = await call("autoClear", {}); toast(`${plural(r, "calque")} retiré${r > 1 ? "s" : ""}`); });
 }
 
@@ -643,8 +695,8 @@ function clipPicker(m) {
       if (r.why) return;
       keep(r).forEach((k) => {
         const id = killId(f, k), u = used[id], on = id === cur;
-        grid.append(h("button", { class: "cc" + (on ? " on" : ""), title: f, onclick: () => { close(); setPin(m.t, id); toast(`Plan à ${m.t.toFixed(2)} s : ${r.name.slice(0, 40)}`); } },
-          thumbEl(f, k.src), h("span", { class: "n" }, r.name.replace(/-\d\dx?-RIFE.*$|\.mp4$/i, "")),
+        grid.append(h("button", { class: "cc" + (on ? " on" : ""), title: f, onclick: () => { close(); setPin(m.t, id); toast(`Coupe à ${m.t.toFixed(2)} s : ${shortName(r.name)}`); } },
+          thumbEl(f, k.src), h("span", { class: "n" }, shortName(r.name)),
           h("span", { class: "s" }, `kill ${k.src.toFixed(2)} s` + (on ? " · choisi" : u !== undefined && Math.abs(u - m.t) > 1e-3 ? ` · déjà à ${u.toFixed(2)} s` : ""))));
       });
     });
@@ -654,8 +706,8 @@ function clipPicker(m) {
   };
   allBtn.onclick = () => { all = !all; pickerFill(); };
   mr.append(h("div", { class: "modal-bg", onmousedown: (e) => { if (e.target.classList.contains("modal-bg")) close(); } },
-    h("div", { class: "modal wide" }, h("h3", null, `Plan à ${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`),
-      h("p", null, "Choisis le clip de ce plan : il est gardé (📌) même si tu relances le montage."), grid, note,
+    h("div", { class: "modal wide" }, h("h3", null, `Coupe à ${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`),
+      h("p", null, "Choisis le clip de cette coupe : il est gardé (📌) même si tu relances le montage."), grid, note,
       h("div", { class: "btns" }, allBtn, cur ? h("button", { class: "btn", onclick: () => { close(); setPin(m.t, ""); } }, "Automatique") : null, h("button", { class: "btn", onclick: close }, "Fermer")))));
   pickerFill();
 }
@@ -671,10 +723,10 @@ async function prepareAll() {
   try {
     for (const f of todo) {
       if (S.cancel) break;
-      S.busy = `Préparation · ${n + 1}/${todo.length} · ${N.path.basename(f).slice(0, 30)}`; S.prog = n / todo.length; render();
+      S.busy = `Préparation · ${n + 1}/${todo.length} · ${shortName(f).slice(0, 30)}`; S.prog = n / todo.length; render();
       if (!(await analyseOne(f, info.fps, cache))) break; n++;
     }
-  } finally { S.busy = ""; S.prog = 0; render(); }
+  } finally { S.busy = ""; S.prog = 0; todoC = null; render(); }
   toast(S.cancel ? `Arrêté : ${n}/${todo.length} clips préparés (repris au prochain clic)` : `${plural(n, "clip")} préparé${n > 1 ? "s" : ""} : les montages suivants seront instantanés`);
 }
 
@@ -683,88 +735,192 @@ async function addMark(key) {
   try { const r = await call("autoAddMark", { key }); await refresh(true); toast(`${key} à ${r.t.toFixed(2)} s` + (r.cut ? " (coupe)" : "")); }
   catch (e) { toast(e.message, true); }
 }
-function markButtons() {
+function markButtons(compact) {
   const cs = dirMode() ? cats() : [];
   if (!cs.length) return null;
   const names = cs.map((c) => c.name), both = names.some((n) => LithAuto.dashSide(n) === "L") && names.some((n) => LithAuto.dashSide(n) === "R");
-  const btn = (key, label, icon, tip) => h("button", { class: "mk", title: tip || `Poser un marqueur « ${key} » à l'indicateur de temps`, onclick: () => addMark(key) }, h("span", { class: "mi" }, icon), h("span", null, label));
-  return h("div", { class: "markbar" }, cs.map((c) => btn(c.name, c.name, catIcon(c.name))),
-    both ? btn("dash", "dash auto", h("span", { class: "skin dashic both" }, h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" }), h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" })), "« dash » : droite ou gauche, choisi tout seul pour ne jamais répéter le même côté") : null);
+  const btn = (key, label, icon, tip) => h("button", { class: "mk", title: tip || `Poser une coupe « ${key} » à l'indicateur de temps`, onclick: () => addMark(key) }, h("span", { class: "mi" }, icon), h("span", null, label));
+  return h("div", { class: "markbar" + (compact ? " compact" : "") }, compact ? h("span", { class: "mlab" }, "Poser une coupe") : null, cs.map((c) => btn(c.name, c.name, catIcon(c.name))),
+    both ? btn("dash", compact ? "auto" : "dash auto", h("span", { class: "skin dashic both" }, h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" }), h("img", { src: fileUrl(extImg("img/tailwind.png")), alt: "" })), "« dash » : droite ou gauche, choisi tout seul pour ne jamais répéter le même côté") : null);
 }
 
-// ============================================================ piste (aperçu du montage)
+// ============================================================ piste (aperçu du montage) : forme d'onde, clips, indicateur de temps
+// forme d'onde de la musique de la comp (ffmpeg → PCM 8 kHz mono → un pic par 10 ms), gardée sur le disque
+const WVDIR = dataFile ? N.path.join(N.path.dirname(dataFile), "waves") : "";
+const WV = { key: "", peaks: null, busy: false, info: null, err: "" };
+async function loadWave() {
+  if (WV.busy || !N) return;
+  let a; try { a = await call("autoMusic"); } catch (e) { a = null; }
+  if (!a) { WV.info = null; WV.peaks = null; WV.key = ""; return; }
+  const key = a.path + "|" + fsig(a.path);
+  WV.info = a; if (WV.key === key && WV.peaks) return;
+  const jf = N.path.join(WVDIR, hash(key) + ".json");
+  try { WV.peaks = JSON.parse(N.fs.readFileSync(jf, "utf8")); WV.key = key; renderSoon(); return; } catch (e) { }
+  if (N.ffmpeg === undefined) N.ffmpeg = LithAuto.findFfmpeg(N);
+  if (!N.ffmpeg) return;
+  WV.busy = true;
+  try {
+    const raw = N.path.join(N.os.tmpdir(), "lithfx-wave-" + hash(key) + ".raw");
+    const r = await LithAuto.run(N, N.ffmpeg, ["-v", "error", "-i", a.path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-y", raw], { timeout: 60000 });
+    if (r.err) throw new Error(r.err);
+    const b = N.fs.readFileSync(raw), n = Math.floor(b.length / 2), step = 80, out = [];
+    for (let i = 0; i < n; i += step) { let m = 0; for (let j = i; j < Math.min(n, i + step); j++) { const v = Math.abs(b.readInt16LE(j * 2)); if (v > m) m = v; } out.push(m); }
+    const mx = Math.max(1, ...out); WV.peaks = out.map((v) => Math.round(v / mx * 100));
+    try { N.fs.unlinkSync(raw); } catch (e) { }
+    try { N.fs.mkdirSync(WVDIR, { recursive: true }); N.fs.writeFileSync(jf, JSON.stringify(WV.peaks)); } catch (e) { }
+    WV.key = key; renderSoon();
+  } catch (e) { WV.err = e.message; } finally { WV.busy = false; }
+}
+// pic de la musique au temps comp t (calque audio : début, étirement)
+function peakAt(t) {
+  const a = WV.info, pk = WV.peaks; if (!a || !pk) return 0;
+  if (t < a.inPoint || t > a.outPoint) return 0;
+  const at = (t - a.start) * 100 / (a.stretch || 100), i = Math.floor(at * 100);
+  return i >= 0 && i < pk.length ? pk[i] : 0;
+}
+function drawWave(cv, t0, span) {
+  const w = cv.clientWidth, hh = cv.clientHeight; if (!w || !hh) return;
+  const dpr = window.devicePixelRatio || 1; cv.width = w * dpr; cv.height = hh * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, hh);
+  const css = getComputedStyle(document.documentElement), col = css.getPropertyValue("--wave").trim() || "rgba(255,255,255,.28)";
+  g.fillStyle = col;
+  const bw = 2, gap = 1;
+  for (let x = 0; x < w; x += bw + gap) {
+    let m = 0; const ta = t0 + x / w * span, tb = t0 + (x + bw) / w * span;
+    for (let t = ta; t <= tb; t += 0.01) m = Math.max(m, peakAt(t));
+    const v = Math.max(1, m / 100 * (hh - 2)); g.fillRect(x, (hh - v) / 2, bw, v);
+  }
+}
+// indicateur de temps d'AE en direct sur la piste (lu toutes les 300 ms quand le panneau est visible)
+let TR = null, ctiT = null;
+async function pollCti() {
+  clearTimeout(ctiT);
+  if (TR && TR.el.isConnected && document.visibilityState === "visible" && !S.busy) {
+    try { const t = await call("autoTime"); placeCti(t); } catch (e) { }
+  }
+  ctiT = setTimeout(pollCti, 300);
+}
+function placeCti(t) {
+  if (!TR || !TR.el.isConnected) return;
+  const x = (t - TR.t0) / TR.span * 100, on = t >= 0 && x >= -0.5 && x <= 100.5;
+  TR.cti.style.display = on ? "" : "none"; if (on) TR.cti.style.left = Math.max(0, Math.min(100, x)) + "%";
+  TR.ctiLab.textContent = t >= 0 ? t.toFixed(2) + " s" : "";
+}
+const SEEN = new Set(); // blocs déjà affichés : seuls les nouveaux s'animent (ils se remplissent un par un)
 function track(p) {
   const info = S.info; if (!info) return null;
   let mk = p ? p.mk : [], items = p ? p.items : [];
   // pas encore de coupes : aperçu de tes marqueurs à la main (couleur = nom du marqueur)
   if (!mk.length) mk = info.markers.filter((m) => m.comp && isHand(m)).map((m) => ({ t: m.t, key: String(m.c || "").trim().toLowerCase(), named: !!m.c }));
-  if (!mk.length) return h("div", { class: "empty" }, "Pose tes marqueurs de coupe dans la comp (touche * pendant la lecture),\npuis « Préparer les coupes ». La piste du montage s'affiche ici.");
-  const t0 = Math.min(...mk.map((m) => m.t)), t1 = Math.max(...mk.map((m) => m.t).concat(items.map((x) => x.end)));
-  const span = Math.max(0.5, t1 - t0), X = (t) => ((t - t0) / span * 100);
+  if (!mk.length) return h("div", { class: "empty" }, "Pose tes coupes avec les boutons ci-dessous à l'indicateur de temps\n(ou * pendant la lecture). La piste du montage s'affiche ici.");
+  if (!WV.busy) loadWave();
   const planned = new Set(items.map((x) => Math.round(x.start * 1000)));
-  const keys = [...new Set(mk.map((m) => m.key))];
-  return h("div", { class: "track" },
-    h("div", { class: "lane" }, mk.map((m) => h("span", { class: "tick", title: `${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`, style: { left: X(m.t) + "%", background: kcol(m.key) } }))),
-    h("div", { class: "lane" }, items.map((x) => h("div", { class: "plan" + (p && dirMode() ? " pick" : ""), title: `${x.name} · kill ${x.kill.toFixed(3)} s` + (dirMode() ? "\nClic : choisir un autre clip" : ""), onclick: p && dirMode() ? () => clipPicker({ t: x.start, key: x.key }) : null, style: { left: X(x.start) + "%", width: Math.max(0.6, X(x.end) - X(x.start)) + "%", background: kcol(x.key) } }, (x.pin ? "📌 " : "") + (x.key || ""))),
-      mk.filter((m, i) => !planned.has(Math.round(m.t * 1000))).map((m) => { const nx = mk.find((y) => y.t > m.t); return h("div", { class: "plan miss" + (p && dirMode() ? " pick" : ""), title: "Pas encore de clip : « Trouver les kills », ou clic pour en choisir un", onclick: p && dirMode() ? () => clipPicker(m) : null, style: { left: X(m.t) + "%", width: Math.max(0.6, X(nx ? nx.t : m.t + span / 20) - X(m.t)) + "%" } }, "à remplir"); })),
-    h("div", { class: "ruler" }, h("span", null, t0.toFixed(2) + " s"), h("span", null, `${plural(items.length, "plan")} / ${plural(mk.length, "coupe")}`), h("span", null, t1.toFixed(2) + " s")),
-    p && dirMode() && mk.length ? h("div", { class: "hint" }, "Clique sur un plan pour choisir son clip · 📌 = choisi par toi · hachuré = pas encore de clip") : null,
+  const t0 = Math.max(0, Math.min(...mk.map((m) => m.t)) - 0.15), lastM = Math.max(...mk.map((m) => m.t));
+  let t1 = Math.max(lastM, ...items.map((x) => x.end));
+  if (!planned.has(Math.round(lastM * 1000)) && t1 - lastM < 0.05) t1 = lastM + Math.max(0.3, (t1 - t0) * 0.1); // place pour la dernière coupe sans clip
+  const span = Math.max(0.5, t1 - t0), X = (t) => ((t - t0) / span * 100), W = (a, b) => Math.max(0.6, Math.min(100 - X(a), X(b) - X(a)));
+  const keys = [...new Set(mk.map((m) => m.key))], pick = p && dirMode();
+  const cv = h("canvas", { class: "wave" });
+  const blocks = items.map((x) => {
+    const id = x.file + "@" + x.start.toFixed(3) + "@" + x.kill.toFixed(3), isNew = !SEEN.has(id); SEEN.add(id);
+    const th = x.file ? thumbOf(x.file, x.kill) : "", wpc = W(x.start, x.end);
+    return h("div", { class: "plan" + (pick ? " pick" : "") + (isNew ? " new" : "") + (th ? " th" : ""), title: `${shortName(x.name)}\nkill ${x.kill.toFixed(3)} s` + (pick ? "\nClic : choisir un autre clip" : ""),
+      onclick: pick ? () => clipPicker({ t: x.start, key: x.key }) : null,
+      style: { left: X(x.start) + "%", width: wpc + "%", "--k": kcol(x.key), backgroundImage: th ? `url("${fileUrl(th)}")` : null } },
+      h("span", { class: "pl" }, (x.pin ? "📌 " : "") + (x.key || "")));
+  });
+  const miss = mk.filter((m) => !planned.has(Math.round(m.t * 1000))).map((m) => { const nx = mk.find((y) => y.t > m.t); return h("div", { class: "plan miss" + (pick ? " pick" : ""), title: "Coupe sans clip : cherché au lancement, ou clic pour en choisir un", onclick: pick ? () => clipPicker(m) : null, style: { left: X(m.t) + "%", width: W(m.t, nx ? nx.t : t1) + "%" } }, h("span", { class: "pl" }, "à remplir")); });
+  const cti = h("div", { class: "cti", style: { display: "none" } }, h("span", { class: "ctil" }));
+  const sweep = S.busy && S.prog ? h("div", { class: "sweep", style: { width: Math.round(S.prog * 100) + "%" } }) : null;
+  const el = h("div", { class: "track hero" + (S.busy ? " working" : "") },
+    h("div", { class: "stage" },
+      h("div", { class: "wavebox" + (WV.peaks ? "" : " nowave"), title: WV.info ? "Musique : " + WV.info.name : "Pas de musique dans la comp : la forme d'onde s'affiche quand tu en importes une" }, cv, mk.map((m) => h("span", { class: "tick", title: `${m.t.toFixed(2)} s · ${m.key || "sans catégorie"}`, style: { left: X(m.t) + "%", background: kcol(m.key) } }))),
+      h("div", { class: "lane clips" }, blocks, miss), sweep, cti),
+    h("div", { class: "ruler" }, h("span", null, t0.toFixed(2) + " s"), h("span", null, `${plural(Math.min(items.length, mk.length), "clip")} / ${plural(mk.length, "coupe")}`), h("span", null, t1.toFixed(2) + " s")),
+    pick && mk.length ? h("div", { class: "hint" }, "Clic sur un clip pour le changer · 📌 = choisi par toi · hachuré = coupe sans clip · trait blanc = indicateur de temps") : null,
     keys.length > 1 || keys[0] ? h("div", { class: "legend" }, keys.map((k) => h("span", null, h("i", { style: { background: kcol(k) } }), `${k || "sans catégorie"} (${mk.filter((m) => m.key === k).length})`))) : null);
+  TR = { el, t0, span, cti, ctiLab: cti.firstChild };
+  requestAnimationFrame(() => { if (WV.peaks) drawWave(cv, t0, span); placeCti(info.time); });
+  return el;
 }
 
 // ============================================================ onglets
 const TABS = [["home", "Montage", "home"], ["cuts", "Coupes", "cut"], ["clips", "Clips", "clips"], ["imp", "Impacts", "bolt"], ["snd", "Sons", "sound"], ["txt", "Paroles", "text"], ["fin", "Finitions", "flag"]];
-function doneOf(tab, p) {
-  const n = S.st.n || {}, info = S.info;
-  return { home: !!n.clip, cuts: !!(info && info.markers.some(isCut)), clips: !!(p && p.items.length && p.items.length >= p.mk.length), imp: !!n.impact, snd: !!n.son, txt: !!n.texte, fin: !!n.fin }[tab];
+function todoOf(tab, p) {
+  const info = S.info; if (!info) return "";
+  const noSnd = !D.snd.file && !Object.keys(D.snd.byKey).length;
+  return {
+    cuts: !info.markers.some(isCut) && !info.markers.some(isHand) ? "Pas encore de coupe" : "",
+    clips: dirMode() && !root() ? "Choisis ton dossier de clips" : (todoClips().todo.length ? `${plural(todoClips().todo.length, "clip")} à préparer` : ""),
+    snd: D.doSounds && noSnd ? "Choisis un son de kill" : "",
+    txt: D.doTexts && !words().length ? "Écris tes paroles" : "",
+  }[tab] || "";
 }
 function busyStatus() { return S.busy ? status("busy", S.busy, S.cancel ? [chip("arrêt…")] : [h("button", { class: "chip stop", onclick: stopAll }, "■ Arrêter")], S.prog || undefined) : null; }
 
+function startCard(p) {
+  if (!dirMode() || !N) return null;
+  const r = root(), has = r && cats().some((c) => c.n > 0), td = todoClips(), info = S.info;
+  const cuts = !!(info && (info.markers.some(isCut) || info.markers.some(isHand)));
+  const prep = has && !td.todo.length;
+  if (r && has && cuts && prep) return null;
+  if (r && has && cuts) return h("div", { class: "nudge" }, ic("bolt", 15), h("span", null, `${plural(td.todo.length, "clip")} jamais analysé${td.todo.length > 1 ? "s" : ""} : prépare-les une fois, les montages deviennent instantanés.`),
+    h("button", { class: "btn", disabled: !!S.busy, onclick: prepareAll }, `Préparer · ~${prepMin(td.todo.length)} min`));
+  const st = (ok, t, sub, act) => h("div", { class: "ob" + (ok ? " ok" : "") }, h("span", { class: "obn" }, ok ? "✓" : ""), h("div", { class: "nm2" }, h("div", { class: "nm" }, t), sub ? h("div", { class: "sub" }, sub) : null), !ok && act ? act : null);
+  return h("div", { class: "sec start" }, h("h2", null, "Pour commencer"),
+    st(!!r, "Choisir ton dossier de clips", r ? r.split(/[\\/]/).slice(-2).join("\\") : "LithFX y crée flick, kunai, dash left, dash right", h("button", { class: "btn main", onclick: pickRoot }, "Choisir")),
+    st(has, "Ranger tes clips dans les dossiers", r ? "un clip par fichier, dans le dossier de son type" : "", r ? h("button", { class: "btn", onclick: () => openDir(r) }, "Ouvrir") : null),
+    st(prep, "Préparer tes clips (une seule fois)", has && td.todo.length ? `${plural(td.todo.length, "clip")} · environ ${prepMin(td.todo.length)} min, tu peux arrêter et reprendre` : "LithFX trouve l'image du kill de chaque clip", has ? h("button", { class: "btn", disabled: !!S.busy, onclick: prepareAll }, "Préparer") : null),
+    st(cuts, "Poser tes coupes sur la musique", "indicateur de temps sur la syllabe, puis un bouton ci-dessous (ou * dans AE)"),
+    h("div", { class: "hint" }, "Ensuite « Montage complet » en bas : un seul Ctrl+Z annule tout."));
+}
 function viewHome(p) {
   const info = S.info, mk = p ? p.mk : [], n = S.st.n || {};
   const byKey = {}; mk.forEach((m) => { byKey[m.key] = (byKey[m.key] || 0) + 1; });
-  const ready = p && p.items.length && p.items.length >= mk.length;
+  const fs0 = fillState(p), hand = info ? info.markers.filter(isHand).length : 0;
   const st = S.busy ? busyStatus() : !info ? status("warn", S.err || "Lecture de la comp…")
-    : !mk.length ? status("idle", "Pose tes marqueurs de coupe, puis « Montage complet » fait tout le reste.", [chip(plural(info.markers.filter(isHand).length, "marqueur") + " posé" + (info.markers.filter(isHand).length > 1 ? "s" : ""))])
-    : status(ready ? "" : "idle", ready ? `Prêt · ${plural(p.items.length, "plan")} à monter` : `${plural(mk.length, "coupe")} · les kills seront cherchés au lancement`,
-      Object.keys(byKey).map((k) => chip(`${byKey[k]} ${k || "sans catégorie"}`, kcol(k))).concat(n.clip ? [chip(`montage existant : ${plural(n.clip, "plan")}`)] : []));
+    : !mk.length ? status("idle", hand ? `${plural(hand, "coupe")} posée${hand > 1 ? "s" : ""} · « Montage complet » fait le reste` : "Pose tes coupes, puis « Montage complet » fait le reste.")
+    : status(fs0.miss ? "idle" : "", fs0.text,
+      Object.keys(byKey).map((k) => chip(`${byKey[k]} ${k || "sans catégorie"}`, kcol(k))).concat(n.clip ? [chip(`déjà monté : ${plural(n.clip, "clip")}`)] : []));
   return [
-    dirMode() && N && !root() ? setupCard() : null,
-    h("div", { class: "sec" }, h("h2", null, "Montage complet", h("small", null, S.st.comp ? "· " + S.st.comp : "")), st, track(p), dirMode() && root() ? markButtons() : null,
+    startCard(p),
+    h("div", { class: "sec" }, h("h2", null, S.st.comp || "Montage"), track(p), st, dirMode() && root() ? markButtons(true) : null,
+      h("div", { class: "lab2" }, "Ajouter au montage"),
       h("div", { class: "tiles" },
-        tile("bolt", "Impacts", () => setD("doImpacts", !D.doImpacts), { tog: true, on: D.doImpacts, tip: "Warp, flash, shake sur chaque plan" }),
+        tile("bolt", "Impacts", () => setD("doImpacts", !D.doImpacts), { tog: true, on: D.doImpacts, tip: "Warp, flash, shake sur chaque clip" }),
         tile("sound", "Sons de kill", () => setD("doSounds", !D.doSounds), { tog: true, on: D.doSounds, tip: D.snd.file ? sndName(D.snd.file) : "Choisis un son dans l'onglet Sons" }),
         tile("text", "Paroles", () => setD("doTexts", !D.doTexts), { tog: true, on: D.doTexts, tip: words().length ? plural(words().length, "mot") : "Écris tes paroles dans l'onglet Paroles" }),
         tile("flag", "Finitions", () => setD("doFinish", !D.doFinish), { tog: true, on: D.doFinish, tip: "Flash, zoom de fin, fondu au noir" })),
-      h("div", { class: "hint" }, "Les tuiles allumées sont ajoutées au montage. Tout se fait en une fois et un seul ", h("b", null, "Ctrl+Z"), " annule tout.")),
+      h("div", { class: "hint" }, "Tout se fait en une fois, et un seul ", h("b", null, "Ctrl+Z"), " annule tout.")),
     fold("Réglages du montage", [D.ramp ? "speed ramp" : "sans ramp", D.fill ? "plein écran" : null].filter(Boolean).join(" · "), [
       row("Speed ramp Signature", sw(D.ramp, (v) => setD("ramp", v)), "aller ×1,2, arrêt, retour"),
       row("Clips en plein écran", sw(D.fill, (v) => setD("fill", v)), "comme Ctrl+Alt+F"),
       row("À partir de l'indicateur de temps", sw(D.fromCTI, (v) => setD("fromCTI", v))),
       row("Remplacer le montage auto précédent", sw(D.replace, (v) => setD("replace", v)), "sinon le nouveau s'ajoute par-dessus"),
-      h("div", { class: "tiles" }, tile("clips", "Monter seulement", montageOnly, { disabled: !!S.busy, tip: "Sans impacts, sons ni finitions" }), tile("trash", "Retirer le montage", clearAll, { disabled: !!S.busy })),
+      h("div", { class: "tiles" }, tile("clips", "Poser seulement les clips", montageOnly, { disabled: !!S.busy, tip: "Sans impacts, sons ni finitions" }), tile("trash", "Retirer le montage", clearAll, { disabled: !!S.busy })),
     ]),
   ];
 }
 function viewCuts(p) {
   const info = S.info, mk = p ? p.mk : [], hand = info ? info.markers.filter(isHand).length : 0, names = catNames();
-  const st = S.busy ? busyStatus() : status(mk.length ? "" : "idle", mk.length ? `${plural(mk.length, "coupe")} ♪ prête${mk.length > 1 ? "s" : ""}` : `${plural(hand, "marqueur")} à transformer en coupes`,
-    [chip(plural(hand, "marqueur") + " à la main")].concat(mk.filter((m) => m.named).length ? [chip(plural(mk.filter((m) => m.named).length, "coupe nommée", "coupes nommées"))] : []));
+  const nNamed = mk.filter((m) => m.named).length;
+  const st = S.busy ? busyStatus() : status(mk.length ? "" : "idle", mk.length ? `${plural(mk.length, "coupe")} prête${mk.length > 1 ? "s" : ""}` : hand ? `${plural(hand, "coupe")} posée${hand > 1 ? "s" : ""} avec * · à préparer` : "Pas encore de coupe",
+    (hand && mk.length ? [chip(`${hand} posée${hand > 1 ? "s" : ""} avec * · à préparer`)] : []).concat(nNamed ? [chip(`${nNamed} avec un dossier`)] : []));
   const list = h("div", { class: "list" });
   (info ? info.markers.filter(isCut) : []).forEach((m) => {
     const k = cutKey(m), sel = h("select", { onchange: (e) => setCut(m.t, e.target.value) },
       h("option", { value: "" }, dirMode() ? `${defCat() || "catégorie du panneau"} (auto)` : "—"), names.map((c) => h("option", { value: c, selected: c === k ? "" : null }, c)),
       k && !names.includes(k) ? h("option", { value: k, selected: "" }, k) : null);
-    list.append(h("div", { class: "li" }, h("span", { class: "k" }, m.t.toFixed(2) + " s"), h("i", { style: { width: "8px", height: "8px", borderRadius: "3px", background: kcol(k || (dirMode() ? defCat() : "")), flexShrink: 0 } }), h("span", { class: "nm" }, m.c), sel));
+    list.append(h("div", { class: "li" }, h("span", { class: "k" }, m.t.toFixed(2) + " s"), h("i", { style: { width: "8px", height: "8px", borderRadius: "3px", background: kcol(k || (dirMode() ? defCat() : "")), flexShrink: 0 } }), h("span", { class: "nm" }, k || h("span", { class: "muted" }, "sans nom")), sel));
   });
   return [
-    dirMode() && root() ? h("div", { class: "sec" }, h("h2", null, "Poser un marqueur", h("small", null, "· à l'indicateur de temps")), markButtons(),
-      h("div", { class: "hint" }, "Place l'indicateur de temps sur ta syllabe, puis clique : le marqueur arrive déjà nommé. Ctrl+Z dans AE pour l'enlever.")) : null,
+    dirMode() && root() ? h("div", { class: "sec" }, h("h2", null, "Poser une coupe", h("small", null, "· à l'indicateur de temps")), markButtons(),
+      h("div", { class: "hint" }, "Place l'indicateur de temps sur ta syllabe, puis clique : la coupe arrive déjà nommée. Ctrl+Z dans AE pour l'enlever.")) : null,
     h("div", { class: "sec" }, h("h2", null, "Coupes"), st,
       h("div", { class: "tiles" }, tile("cut", "Préparer", () => step("Coupes…", () => prepareCuts()), { disabled: !!S.busy }), tile("refresh", "Relire", () => refresh(), { disabled: !!S.busy })),
       list.childNodes.length ? list : null,
-      h("div", { class: "hint" }, "Un marqueur = une coupe = un plan. Pose-les pendant la lecture avec ", h("b", null, "*"), " sur le pavé numérique. Nomme un marqueur comme un de tes dossiers (", h("b", null, "kunai, flick, dash…"), ") pour que son plan prenne un clip de ce dossier, ou change la catégorie ici dans la liste.")),
-    fold("Options", D.combler ? "comble avec le tempo" : "seulement tes marqueurs", [
+      h("div", { class: "hint" }, "Une coupe = un clip. Les boutons ci-dessus posent une coupe déjà nommée. Avec ", h("b", null, "*"), " (pavé numérique) pendant la lecture, nomme le marqueur comme un dossier (", h("b", null, "kunai, flick, dash…"), ") puis « Préparer ». Tu peux changer le dossier d'une coupe dans la liste.")),
+    fold("Options", D.combler ? "comble avec le tempo" : "seulement tes coupes", [
       row("Combler les silences avec le tempo", sw(D.combler, (v) => setD("combler", v)), "utilise les marqueurs « ♪ temps » de LithFX > Musique"),
       h("div", { class: "hint" }, "Désactivé par défaut : ça ajoute beaucoup de coupes. Les autres marqueurs de l'analyse (♪ DROP, ♪ fort…) ne deviennent jamais des coupes."),
     ]),
@@ -780,6 +936,8 @@ function catIcon(name) {
 }
 function folderList() {
   const r = root(), list = h("div", { class: "list dirs" });
+  const hideBtn = (c, hid) => h("button", { class: "mini" + (hid ? " on" : ""), title: hid ? "Réafficher ce dossier" : "Masquer ce dossier : il ne sert plus pour les coupes ni pour les boutons",
+    onclick: (e) => { e.stopPropagation(); setD("hidden", hid ? D.hidden.filter((x) => x !== c.name) : (D.hidden || []).concat([c.name])); }, html: svg(IC.eye, 14) });
   cats().forEach((c) => {
     const p = N.path.join(r, c.name), only = subOf(c), kn = knifeCat(c.name);
     list.append(h("div", { class: "li dir", title: p },
@@ -788,6 +946,7 @@ function folderList() {
         c.subs.length ? plural(c.subs.length, kn ? "couteau" : "sous-dossier") : null, c.subs.length && c.direct ? `${c.direct} rangé${c.direct > 1 ? "s" : ""} à part` : null].filter(Boolean).join(" · "))),
       only ? h("span", { class: "tag" }, only) : null,
       kn ? h("button", { class: "mini", title: "Ajouter un couteau (un sous-dossier pour ses clips)", onclick: () => knifePicker(c), html: svg(IC.plus, 15) }) : null,
+      hideBtn(c, false),
       h("button", { class: "mini", title: "Ouvrir le dossier", onclick: () => openDir(p), html: svg(IC.open, 14) })));
     c.subs.forEach((x) => {
       const k = kn ? knifeOf(x.name) : null, img = k ? skinIcon(k) : null, on = only === x.name;
@@ -799,6 +958,8 @@ function folderList() {
         h("button", { class: "mini", title: "Ouvrir le dossier", onclick: (e) => { e.stopPropagation(); openDir(N.path.join(p, x.name)); }, html: svg(IC.open, 14) })));
     });
   });
+  allCats().filter((c) => isHidden(c.name)).forEach((c) => list.append(h("div", { class: "li dir hidden", title: N.path.join(r, c.name) }, catIcon(c.name),
+    h("div", { class: "nm2" }, h("div", { class: "nm" }, c.name), h("div", { class: "sub" }, "masqué · " + plural(c.n, "clip"))), hideBtn(c, true))));
   return list;
 }
 // choisir un couteau : crée son sous-dossier dans la catégorie (le nom du skin = le nom du dossier)
@@ -872,24 +1033,24 @@ function viewClips(p) {
       plans.append(h("div", { class: "li pick plan-row" + (x ? "" : " warn"), title: x ? x.file + "\nClic : choisir un autre clip" : "Clic : choisir un clip", onclick: () => clipPicker(m) },
         h("span", { class: "k" }, m.t.toFixed(2) + " s"), h("i", { class: "kdot", style: { background: kcol(m.key) } }),
         x ? thumbEl(x.file, x.kill) : h("span", { class: "thumb none" }, "?"),
-        h("div", { class: "nm2" }, h("div", { class: "nm" }, x ? x.name.replace(/-\d\dx?-RIFE.*$|\.mp4$/i, "") : "à remplir"), h("div", { class: "sub" }, (m.key || "sans catégorie") + (x ? ` · kill ${x.kill.toFixed(2)} s` : ""))),
+        h("div", { class: "nm2" }, h("div", { class: "nm" }, x ? shortName(x.name) : "à remplir"), h("div", { class: "sub" }, (m.key || "sans catégorie") + (x ? ` · kill ${x.kill.toFixed(2)} s` : ""))),
         x && x.pin ? h("span", { class: "tag" }, "📌 choisi") : null));
     });
-    Object.values(S.dres).filter((r) => r.fps === (info && info.fps)).forEach((r) => { const ok = !r.why && r.kills.some((k) => k.exact); done.append(h("div", { class: "li " + (ok ? "ok" : "warn") + (used.has(r.file) ? " on" : "") }, h("span", { class: "nm", title: r.file }, r.name), h("span", { class: "st" }, r.why || ktxt(r)))); });
+    Object.values(S.dres).filter((r) => r.fps === (info && info.fps)).forEach((r) => { const ok = !r.why && r.kills.some((k) => k.exact); done.append(h("div", { class: "li " + (ok ? "ok" : "warn") + (used.has(r.file) ? " on" : "") }, h("span", { class: "nm", title: r.file }, shortName(r.name)), h("span", { class: "st" }, r.why || ktxt(r)))); });
   } else (info ? info.clips : []).forEach((c) => {
     const r = S.res[c.idx], ok = r && !r.why && r.kills.some((k) => k.exact);
-    list.append(h("div", { class: "li " + (r ? (ok ? "ok" : "warn") : "") }, h("span", { class: "nm" }, c.name), h("span", { class: "st" }, !r ? (c.why || "pas encore cherché") : r.why || ktxt(r))));
+    list.append(h("div", { class: "li " + (r ? (ok ? "ok" : "warn") : "") }, h("span", { class: "nm", title: c.name }, shortName(c.name)), h("span", { class: "st" }, !r ? (c.why || "pas encore cherché") : r.why || ktxt(r))));
   });
-  const need = p ? p.mk.length : 0, have = p ? p.items.length : 0;
-  const st = S.busy ? busyStatus() : status(have && have >= need ? "" : need ? "idle" : "warn",
-    !need ? "Prépare d'abord les coupes" : have >= need ? `${plural(have, "kill")} pour ${plural(need, "coupe")}` : `${plural(have, "kill")} sur ${plural(need, "coupe")} · « Trouver les kills » cherche le reste`,
-    dm ? [chip(def ? `par défaut : ${def}` : "aucune catégorie", kcol(def))].concat(D.shuffle ? [chip("au hasard")] : []) : [chip(plural(info ? info.clips.length : 0, "clip") + " sélectionné" + ((info && info.clips.length > 1) ? "s" : ""))]);
+  const fs0 = fillState(p), td = dm ? todoClips() : { todo: [] };
+  const st = S.busy ? busyStatus() : status(fs0 && !fs0.miss ? "" : fs0 ? "idle" : "warn", fs0 ? fs0.text : "Pose d'abord tes coupes",
+    (dm ? [chip(def ? `coupes sans nom : ${def}` : "aucun dossier", kcol(def))].concat(D.shuffle ? [chip("au hasard")] : []) : [chip(plural(info ? info.clips.length : 0, "clip") + " sélectionné" + ((info && info.clips.length > 1) ? "s" : ""))])
+      .concat(td.todo.length ? [h("button", { class: "chip act", disabled: !!S.busy, onclick: prepareAll, title: "Analyse une fois les clips jamais vus : ensuite tout est instantané" }, prepLabel(td.todo.length))] : []));
   return [
-    h("div", { class: "sec" }, h("h2", null, "Clips et kills"), st,
+    h("div", { class: "sec" }, h("h2", null, "Clips"), st,
       h("div", { class: "tiles" },
-        tile("search", "Trouver les kills", () => step("Kills…", () => findKills()), { disabled: !!S.busy }),
+        tile("search", "Chercher les clips", () => step("Recherche…", () => findKills()), { disabled: !!S.busy, tip: "Trouve un clip pour chaque coupe qui n'en a pas" }),
         dm ? tile("folder", "Dossier", pickRoot, { tip: r0 || "Choisir" }) : null,
-        dm ? tile("bolt", "Préparer tout", prepareAll, { disabled: !!S.busy, tip: "Analyse une fois tous les clips de tes dossiers : les montages suivants sont instantanés" }) : null,
+        dm ? tile("bolt", "Préparer tout", prepareAll, { disabled: !!S.busy, tip: td.todo.length ? prepLabel(td.todo.length) + " : ensuite les montages sont instantanés" : "Tous tes clips sont prêts" }) : null,
         dm ? tile("dice", "Au hasard", () => { S.order = {}; setD("shuffle", !D.shuffle); }, { tog: true, on: D.shuffle }) : null),
       plans.childNodes.length ? plans : null,
       list.childNodes.length ? list : null),
@@ -897,13 +1058,13 @@ function viewClips(p) {
       row("Source des clips", seg([["dir", "Dossiers triés"], ["sel", "Ma sélection"]], dm ? "dir" : "sel", (v) => setD("src", v))),
       dm ? row("Dossier principal", h("button", { class: "pill", title: r0, onclick: pickRoot }, r0 ? r0.split(/[\\/]/).slice(-2).join("\\") : "Choisir…")) : null,
       dm ? folderList() : null,
-      dm && cs.length ? h("div", null, h("div", { class: "row" }, h("span", { class: "lab" }, "Catégorie des coupes sans nom")), h("div", { class: "chips" }, cs.filter((c) => c.n > 0).map((c) => h("button", { class: "chip" + (c.name === def ? " on" : ""), onclick: () => setD("cat", c.name) }, h("i", { style: { background: kcol(c.name) } }), `${c.name} · ${c.n}`)))) : null,
+      dm && cs.length ? h("div", null, h("div", { class: "row" }, h("span", { class: "lab" }, "Dossier des coupes sans nom")), h("div", { class: "chips" }, cs.filter((c) => c.n > 0).map((c) => h("button", { class: "chip" + (c.name === def ? " on" : ""), onclick: () => setD("cat", c.name) }, h("i", { style: { background: kcol(c.name) } }), `${c.name} · ${c.n}`)))) : null,
       dm && r0 && !cs.some((c) => c.n) ? h("div", { class: "hint" }, "Pas encore de clips : range-les dans flick, kunai, dash left, dash right (bouton ↗ pour ouvrir un dossier).") : null,
-      dm ? h("div", { class: "hint" }, "Les marqueurs « dash » sans côté alternent tout seuls droite / gauche : jamais deux fois le même côté de suite.") : null,
-      !dm ? h("div", { class: "hint" }, "Sélectionne tes clips dans la timeline (le clip du haut passe en premier), puis « Trouver les kills ».") : null),
+      dm ? h("div", { class: "hint" }, "Les coupes « dash » sans côté alternent toutes seules droite / gauche : jamais deux fois le même côté de suite. L'œil masque un dossier qui ne sert pas aux coupes.") : null,
+      !dm ? h("div", { class: "hint" }, "Sélectionne tes clips dans la timeline (le clip du haut passe en premier), puis « Chercher les clips ».") : null),
     dm && done.childNodes.length ? fold("Clips analysés", plural(done.childNodes.length, "clip") + " · gardés sur le disque", [done]) : null,
     fold("Options", [D.all ? "tous les kills" : "1er kill", D.approx ? "kills ⚠ compris" : null].filter(Boolean).join(" · "), [
-      row("Un plan par kill", sw(D.all, (v) => setD("all", v)), "sinon seulement le 1er kill de chaque clip"),
+      row("Un clip par kill", sw(D.all, (v) => setD("all", v)), "un clip qui a 3 kills peut servir 3 coupes ; sinon seulement son 1er kill"),
       row("Utiliser les kills à vérifier ⚠", sw(D.approx, (v) => setD("approx", v)), "entrée du killfeed pas retrouvée"),
       h("div", { class: "hint" }, "Clip Studio donne l'instant du kill ; LithFX retrouve l'image source exacte où ton entrée apparaît dans le killfeed. Sur les clips courts, LithFX lit tout le killfeed (Clip Studio y rate souvent les kunais). Les clips exclus par Clip Studio (Operator) sont ignorés."),
     ]),
@@ -914,21 +1075,21 @@ function viewImp(p) {
   const kchips = (list, on, toggle) => h("div", { class: "chips" }, keys.concat([""]).map((k) => h("button", { class: "chip" + (on(k) ? " on" : ""), onclick: () => toggle(k) }, h("i", { style: { background: kcol(k) } }), k || "sans catégorie")));
   const tog = (arr, k) => (arr.includes(k) ? arr.filter((x) => x !== k) : arr.concat([k]));
   return [
-    h("div", { class: "sec" }, h("h2", null, "Impacts"), S.busy ? busyStatus() : status(S.st.n.impact ? "" : "idle", S.st.n.impact ? `${plural(S.st.n.impact, "impact")} dans la comp` : "Un calque d'effets par plan, avec ta recette",
+    h("div", { class: "sec" }, h("h2", null, "Impacts"), S.busy ? busyStatus() : status(S.st.n.impact ? "" : "idle", S.st.n.impact ? `${plural(S.st.n.impact, "impact")} dans la comp` : "Un calque d'effets par clip, avec ta recette",
       [chip(sap ? "Sapphire détecté" : "effets natifs (sans Sapphire)", sap ? "#3ee08f" : "#ffb547")]),
       h("div", { class: "tiles" },
         tile("eye", "Arrivée", () => setD("imp.arrive", !I.arrive), { tog: true, on: I.arrive, tip: "Warp −50 → 0 et petit dézoom en 19 images" }),
         tile("cut", "Coupe forte", () => setD("imp.cut", !I.cut), { tog: true, on: I.cut, tip: "Étirement 100 → 113 % et Warp vers la coupe" }),
         tile("zap", "Flash", () => setD("imp.flash", !I.flash), { tog: true, on: I.flash, tip: "Luminosité 3,24 → 1 en 25 images" }),
         tile("refresh", "Rotation", () => setD("imp.wiggle", !I.wiggle), { tog: true, on: I.wiggle, tip: "0 / 1 / 0 / −1 / 0 sur 12 images" }),
-        tile("bolt", "Shake", () => setD("imp.shake", !I.shake), { tog: true, on: I.shake, tip: "Sur les plans courts et les catégories choisies" })),
+        tile("bolt", "Shake", () => setD("imp.shake", !I.shake), { tog: true, on: I.shake, tip: "Sur les clips courts et les dossiers choisis" })),
       h("div", { class: "hint" }, "Valeurs mesurées sur tes edits. Relancer remplace les impacts précédents.")),
     fold("Quelles catégories", I.off.length ? `${I.off.length} sans impact` : "toutes", [
       h("div", { class: "hint" }, "Catégories qui reçoivent l'impact (touche pour enlever) :"),
       kchips(keys, (k) => !I.off.includes(k), (k) => setD("imp.off", tog(I.off, k))),
     ]),
-    fold("Shake", I.shake ? `plans ≤ ${I.shortFrames} images + ${I.shakeKeys.join(", ") || "aucune catégorie"}` : "désactivé", [
-      row("Plans courts (en images)", num(I.shortFrames, (v) => setD("imp.shortFrames", v), 0, 60), "les rafales rapides ont toujours un shake"),
+    fold("Shake", I.shake ? `clips ≤ ${I.shortFrames} images + ${I.shakeKeys.join(", ") || "aucune catégorie"}` : "désactivé", [
+      row("Clips courts (en images)", num(I.shortFrames, (v) => setD("imp.shortFrames", v), 0, 60), "les rafales rapides ont toujours un shake"),
       row("Force", num(I.shakeAmp, (v) => setD("imp.shakeAmp", v), 0, 300)),
       row("Durée (images)", num(I.shakeFrames, (v) => setD("imp.shakeFrames", v), 2, 60)),
       h("div", { class: "hint" }, "Toujours un shake sur ces catégories :"),
@@ -970,25 +1131,25 @@ function viewSnd(p) {
           : tile("refresh", "Actualiser", () => { S.sounds = null; render(); })),
       S.assets ? status("busy", S.assets) : null,
       S.sounds.err ? h("div", { class: "hint" }, S.sounds.err) : list,
-      h("div", { class: "hint" }, "Un son par plan, posé sur la coupe et coupé à la fin du plan. Clic = son par défaut, ★ = favori (en haut de la liste), ▶ = écouter, clic sur l’icône = changer de skin.")),
+      h("div", { class: "hint" }, "Un son par clip, posé sur la coupe et coupé à la fin du clip. Clic = son par défaut, ★ = favori (en haut de la liste), ▶ = écouter, clic sur l’icône = changer de skin.")),
     fold("Un son par catégorie", Object.keys(D.snd.byKey).length ? plural(Object.keys(D.snd.byKey).length, "catégorie") : "même son partout",
       [keys.length ? keys.map((k) => row(h("span", null, h("i", { style: { display: "inline-block", width: "8px", height: "8px", borderRadius: "3px", background: kcol(k), marginRight: "6px" } }), k || "sans catégorie"), sel(k))) : h("div", { class: "hint" }, "Les catégories apparaissent ici une fois les coupes préparées."),
        row("Décalage (images avant la coupe)", num(D.snd.offset, (v) => setD("snd.offset", v), -10, 10))]),
-    fold("Calage et durée", (D.snd.cut ? "coupé à la fin du plan" : "joué en entier") + " · attaque sur la coupe",
-      [row("Couper le son à la fin du plan", sw(D.snd.cut, (v) => setD("snd.cut", v)), "sinon les kills 2 à 5 du mp3 continuent derrière"),
+    fold("Calage et durée", (D.snd.cut ? "coupé à la fin du clip" : "joué en entier") + " · attaque sur la coupe",
+      [row("Couper le son à la fin du clip", sw(D.snd.cut, (v) => setD("snd.cut", v)), "sinon les kills 2 à 5 du mp3 continuent derrière"),
        h("div", { class: "hint" }, "Attaque = où le coup commence dans le mp3 ; elle tombe pile sur la coupe. Mesurée toute seule, à corriger ici si tu entends un décalage."),
        used.map((f) => row(sndName(f), num(attackOf(f), (v) => { const m = Object.assign({}, D.snd.att); if (v === attackAuto(f)) delete m[f]; else m[f] = v; setD("snd.att", m); }, 0, 1000),
          `ms · auto : ${attackAuto(f)}`))]),
   ];
 }
 function viewTxt() {
-  const T = D.txt, ws = words(), ta = h("textarea", { placeholder: "Colle tes paroles ici. Un mot par plan (ou une ligne par plan).", value: T.raw });
+  const T = D.txt, ws = words(), ta = h("textarea", { placeholder: "Colle tes paroles ici. Un mot par coupe (ou une ligne par coupe).", value: T.raw });
   ta.oninput = () => { D.txt.raw = ta.value; save(); };
   ta.onchange = () => render();
   return [
-    h("div", { class: "sec" }, h("h2", null, "Paroles"), S.busy ? busyStatus() : status(ws.length ? "" : "idle", ws.length ? `${plural(ws.length, T.mode === "line" ? "ligne" : "mot")} → un par plan` : "Un calque texte par plan, calé sur le plan", S.st.n.texte ? [chip(`${plural(S.st.n.texte, "texte")} dans la comp`)] : []),
-      ta, row("Découpage", seg([["word", "Un mot par plan"], ["line", "Une ligne par plan"]], T.mode, (v) => setD("txt.mode", v))),
-      h("div", { class: "hint" }, "Ton style : Bevel Alpha + Glow, mode Addition, le mot grossit de 100 à 150 % en s'effaçant sur toute la durée du plan.")),
+    h("div", { class: "sec" }, h("h2", null, "Paroles"), S.busy ? busyStatus() : status(ws.length ? "" : "idle", ws.length ? `${plural(ws.length, T.mode === "line" ? "ligne" : "mot")} → un par coupe` : "Un calque texte par coupe, calé sur son clip", S.st.n.texte ? [chip(`${plural(S.st.n.texte, "texte")} dans la comp`)] : []),
+      ta, row("Découpage", seg([["word", "Un mot par coupe"], ["line", "Une ligne par coupe"]], T.mode, (v) => setD("txt.mode", v))),
+      h("div", { class: "hint" }, "Ton style : Bevel Alpha + Glow, mode Addition, le mot grossit de 100 à 150 % en s'effaçant sur toute la durée du clip.")),
     fold("Style", `${T.size} px${T.caps ? " · majuscules" : ""}${T.font ? " · " + T.font : ""}`, [
       row("Majuscules", sw(T.caps, (v) => setD("txt.caps", v))),
       row("Taille", num(T.size, (v) => setD("txt.size", v), 10, 600)),
@@ -1001,7 +1162,7 @@ function viewFin() {
   return [h("div", { class: "sec" }, h("h2", null, "Finitions"), S.busy ? busyStatus() : status(S.st.n.fin ? "" : "idle", S.st.n.fin ? "Finitions posées" : "Les touches de fin de tes edits", []),
     t("flashFirst", "Flash blanc sur la 1re coupe", "solide blanc 100 → 0 en 18 images"),
     t("flashDrops", "Flash blanc sur les ♪ DROP", "marqueurs posés par LithFX > Musique"),
-    t("endZoom", "Zoom de fin", "135 → 100 % sur le dernier plan"),
+    t("endZoom", "Zoom de fin", "135 → 100 % sur le dernier clip"),
     t("fade", "Fondu au noir", "10 dernières images"),
     t("workArea", "Zone de travail sur le montage"))];
 }
@@ -1010,8 +1171,8 @@ function viewFin() {
 function render() {
   const p = S.info ? plan() : null;
   $("#rail").innerHTML = "";
-  TABS.forEach(([id, label, icon], i) => $("#rail").append(h("button", { class: "step" + (D.tab === id ? " on" : ""), onclick: () => setD("tab", id) },
-    doneOf(id, p) ? h("span", { class: "dot" }) : null, ic(icon, 17), h("span", { class: "l" }, label))));
+  TABS.forEach(([id, label, icon], i) => $("#rail").append(h("button", { class: "step" + (D.tab === id ? " on" : ""), title: todoOf(id, p) || null, onclick: () => setD("tab", id) },
+    todoOf(id, p) ? h("span", { class: "dot todo", title: todoOf(id, p) }) : null, ic(icon, 17), h("span", { class: "l" }, label))));
   const stat = $("#stat"); stat.innerHTML = "";
   stat.append(h("span", { class: CS ? "ok" : "warn" }, CS ? "Clip Studio" : "Clip Studio absent"));
   // on garde la vue telle quelle d'un rendu à l'autre : défilement, sections dépliées, listes défilées
@@ -1030,10 +1191,10 @@ function render() {
   main.scrollTop = top; S.lastTab = D.tab;
   const foot = $("#foot"); foot.innerHTML = "";
   const ACT = {
-    home: [p && p.items.length ? `Montage complet` : "Montage complet", full, p && p.mk.length ? plural(p.mk.length, "coupe") : ""],
+    home: ["Montage complet", full, p && p.mk.length ? plural(p.mk.length, "coupe") : ""],
     cuts: ["Préparer les coupes", () => step("Coupes…", () => prepareCuts()), ""],
-    clips: ["Trouver les kills", () => step("Kills…", () => findKills()), ""],
-    imp: ["Poser les impacts", runImpacts, S.st.n.clip ? plural(S.st.n.clip, "plan") : "sur la sélection"],
+    clips: ["Chercher les clips", () => step("Recherche…", () => findKills()), ""],
+    imp: ["Poser les impacts", runImpacts, S.st.n.clip ? plural(S.st.n.clip, "clip") : "sur la sélection"],
     snd: ["Poser les sons", runSounds, ""],
     txt: ["Poser les paroles", runTexts, ""],
     fin: ["Poser les finitions", runFinish, ""],
@@ -1054,7 +1215,7 @@ $("#bRefresh").onclick = async () => { $("#bRefresh").classList.add("spin"); cat
     save();
   } catch (e) { }
   render();
-  loadSkinCatalog(); ensureAssets();
+  loadSkinCatalog(); ensureAssets(); pollCti();
   await refresh(true);
 })();
 // même apparence que LithFX (Apparence > Classique ou Lith) : lue dans les réglages de LithFX

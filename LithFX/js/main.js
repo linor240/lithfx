@@ -1,7 +1,7 @@
 /* LithFX — panneau HTML (CEP) pour After Effects */
 "use strict";
 
-const VERSION = "4.8";
+const VERSION = "5.0";
 const CEP = window.__adobe_cep__;
 
 // ============================================================ helpers DOM
@@ -1905,17 +1905,24 @@ function openAuto() {
     toast("LithFX Auto s'ouvre…");
   } catch (e) { toast("Impossible d'ouvrir LithFX Auto : " + e.message + ". Relance After Effects une fois après la mise à jour.", true); }
 }
+// vitrine de LithFX Auto : son identité (cristal, badge AUTO), une mini-piste qui se remplit, les 3 étapes
 function autoView() {
   const step = (n, t, d) => h("div", { class: "autostep" }, h("span", { class: "autonum" }, n), h("div", null, h("b", null, t), h("div", { class: "hint" }, d)));
+  const cols = ["#5ff2d6", "#ffb547", "#ff6fae", "#ffb547", "#ff6fae", "#5ff2d6"], w = [14, 18, 15, 19, 16, 18];
+  let x = 0;
+  const blocks = cols.map((c, i) => { const el = h("span", { class: "ash-b", style: { left: x + "%", width: (w[i] - 1) + "%", background: c, animationDelay: (i * 0.35) + "s" } }); x += w[i]; return el; });
   return {
     title: "Montage auto",
     body: [
-      card(h("div", { class: "label" }, h("b", null, "LithFX Auto"), h("span", { class: "hint" }, " · panneau à part")),
-        h("div", { class: "hint" }, "Le montage auto a son propre panneau, dans l'ordre du montage. Tu peux l'ancrer à côté de LithFX."),
-        step("1", "Coupes", "Tes marqueurs posés avec * (nommés kunai, flick, dash… pour choisir la catégorie)."),
-        step("2", "Clips", "Les kills de tes dossiers triés, calés à l'image sur chaque coupe."),
-        step("3", "Montage", "Speed ramp, plein écran, impacts, sons de kill, paroles, finitions."),
-        h("div", { class: "hint" }, "« Montage complet » enchaîne tout, et un seul Ctrl+Z annule tout.")),
+      h("div", { class: "card autoshow" },
+        h("div", { class: "ash-top" },
+          h("span", { class: "ash-crystal", html: '<svg viewBox="0 0 32 32" width="26" height="26"><defs><linearGradient id="acg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff62b6"/><stop offset=".5" stop-color="#a35bff"/><stop offset="1" stop-color="#4fb3ff"/></linearGradient></defs><path d="M16 2l11 8-4 18H9L5 10z" fill="url(#acg)"/><path d="M5 10h22M16 2l-4 8 4 18 4-18zM9 28l3-18M23 28l-3-18" fill="none" stroke="rgba(255,255,255,.55)" stroke-width=".8"/></svg>' }),
+          h("div", null, h("div", { class: "ash-name" }, "LithFX ", h("em", { class: "ash-badge" }, "AUTO")), h("div", { class: "hint" }, "Studio de montage · panneau à part"))),
+        h("div", { class: "ash-track" }, blocks, h("span", { class: "ash-cti" })),
+        h("div", { class: "hint ash-pitch" }, "Tes coupes sur la musique, un clip de tes dossiers calé à l'image du kill sur chacune, puis impacts, sons et finitions. Tu gardes la main sur chaque coupe."),
+        step("1", "Coupes", "Posées avec les boutons de LithFX Auto, ou avec * (nommées kunai, flick, dash… pour choisir le dossier)."),
+        step("2", "Clips", "Les kills de tes dossiers triés, calés à l'image sur chaque coupe ; clic sur un clip pour le changer."),
+        step("3", "Montage", "« Montage complet » enchaîne tout, et un seul Ctrl+Z annule tout.")),
     ],
     primary: { label: "Ouvrir LithFX Auto", run: openAuto },
   };

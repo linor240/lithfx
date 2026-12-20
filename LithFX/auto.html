@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>LithFX Auto</title>
+  <script>
+    // CSS et JS avec un paramètre unique : après une mise à jour, la dernière version est toujours chargée
+    (function () {
+      try { document.documentElement.setAttribute("data-theme", localStorage.getItem("lithfx.auto.theme") || localStorage.getItem("lithfx.theme") || "classic"); } catch (e) { }
+      var v = Date.now();
+      document.write('<link rel="stylesheet" href="css/auto.css?v=' + v + '">');
+      window.__LA_V = v;
+    })();
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" width="26" height="26"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cb8ff"/><stop offset="1" stop-color="#5b4bff"/></linearGradient></defs><path d="M12 2.5l7.5 4.6v9.8L12 21.5l-7.5-4.6V7.1z" fill="url(#lg)"/><path d="M12 2.5v19M4.5 7.1l7.5 4.6 7.5-4.6" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1"/></svg>
+        <div class="bt"><b>LithFX <i>Auto</i></b><span id="sub">montage sur tes coupes</span></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="pillstat" id="stat"></div>
+      <button class="ib" id="bRefresh" title="Relire la comp"></button>
+    </header>
+    <nav class="rail" id="rail"></nav>
+    <main id="main"></main>
+    <footer class="foot" id="foot"></footer>
+  </div>
+  <div id="toast" class="toast"></div>
+  <div id="modalRoot"></div>
+  <script>
+    document.write('<script src="js/auto.js?v=' + window.__LA_V + '"><\/script>');
+    document.write('<script src="js/autopanel.js?v=' + window.__LA_V + '"><\/script>');
+  </script>
+</body>
+</html>

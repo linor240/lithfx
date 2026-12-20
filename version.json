@@ -1,18 +1,28 @@
 {
-  "version": "4.6",
+  "version": "4.7",
   "notes": [
-    "Musique > Montage auto (si Clip Studio est installé) : les kills de ton dossier trié (flick, kunai, dash…) tombent pile sur tes coupes ♪",
-    "Coupes : tes marqueurs posés à la main (touche *), un marqueur = un plan",
-    "Kills calés à l'image exacte où ton entrée apparaît dans le killfeed, kunai courts compris",
-    "Clips en plein écran (comme Ctrl+Alt+F), speed ramp Signature, fin ralentie si la vidéo est trop courte",
-    "Speed ramp : corrige l'échec « property hidden » sur un clip sans Time Remap"
+    "Nouveau panneau « LithFX Auto » (montage auto à part) : Musique > Montage auto > Ouvrir LithFX Auto. Visible seulement si Clip Studio est installé",
+    "« Montage complet » en un clic : clips calés sur tes coupes, impacts (Warp, flash, shake), sons de kill, paroles et finitions ; un seul Ctrl+Z annule tout",
+    "Sons de kill : les sons d'armes sont fournis avec LithFX, icône du skin à côté de chaque son, ★ favoris en haut de la liste, son coupé à la fin du plan ; Blade Storm pour les kunais, calé pile sur la coupe",
+    "Dossier principal de clips : LithFX crée flick, kunai, dash left, dash right ; un sous-dossier par couteau avec l'icône du skin (bouton +)",
+    "Dash : les marqueurs « dash » alternent tout seuls droite / gauche",
+    "LithFX Auto a la même apparence que LithFX (Classique ou Lith), barres de défilement comprises",
+    "Nomme un marqueur « kunai », « flick » ou « dash » et son plan prend un clip de ce dossier",
+    "Kills calés à l'image source près sur les clips 240/300 i/s",
+    "Corrigé : la recherche des kills pouvait rester bloquée sur un clip",
+    "Corrigé : l'entrée Montage auto n'apparaissait jamais dans la 4.6"
   ],
-  "restart": false,
+  "restart": true,
   "files": [
     "index.html",
+    "auto.html",
     "js/auto.js",
     "js/main.js",
+    "js/autopanel.js",
     "jsx/host.jsx",
-    "css/style.css"
+    "css/style.css",
+    "css/auto.css",
+    "assets.json",
+    "CSXS/manifest.xml"
   ]
 }

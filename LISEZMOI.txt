@@ -25,3 +25,8 @@ MISES À JOUR
 Clique sur le bouton Recharger (flèche ronde en haut à droite). Si une nouvelle version existe,
 elle s'installe toute seule. Un point bleu sur le bouton signale une mise à jour disponible.
 Tes presets ne sont jamais effacés.
+
+SONS ET ICÔNES VALORANT
+Les sons d'armes (LithFX/sounds/weapons) et les icônes (LithFX/img, catalogue valorant-api.com)
+appartiennent à Riot Games. Contenu de fan, non commercial : LithFX n'est ni approuvé ni
+soutenu par Riot Games.

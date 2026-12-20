@@ -117,13 +117,28 @@ Pour chaque test : sélectionne un calque texte, applique, puis lis la timeline 
 - [ ] **7.31** Ralenti et Punchy donnent un résultat visiblement différent. Ctrl+Z annule tout en une fois.
 
 ## 7 septies. Montage auto (PC avec Clip Studio seulement)
-- [ ] **7.32** Sans Clip Studio, Musique ne montre pas « Montage auto ». Avec, l'entrée apparaît (à vérifier à l'écran, sur ton PC et chez un pote).
+- [ ] **7.32** Sans Clip Studio, Musique ne montre pas « Montage auto ». Avec, l'entrée apparaît et « Ouvrir LithFX Auto » ouvre le panneau (ouvert par script le 19/12 ; à vérifier au clic, et chez un pote).
 - [x] **7.33** 4 à 6 marqueurs posés avec * > « Préparer les coupes » : autant de `♪ syllabe`, aucun `♪ temps` (option désactivée). Testé dans AE le 19/12.
 - [x] **7.34** Dossier trié « kunai » > Trouver les kills > Monter : un plan par marqueur, le dernier compris, l'image de la coupe montre l'apparition de mon entrée dans le killfeed. Testé dans AE le 19/12 (6 kunais, 6 flicks/dash).
 - [x] **7.35** Clip trop court pour aller au marqueur suivant : la fin est ralentie, pas de trou noir.
 - [x] **7.36** Clips en plein écran comme Ctrl+Alt+F (1280×960 → 150 × 112,5 %). Speed ramp Signature sur chaque plan.
 - [x] **7.37** Un seul Ctrl+Z annule tout le montage (doubles et imports compris), les marqueurs ♪ restent.
-- [ ] **7.38** Parcours complet depuis le panneau lui-même (boutons, liste des clips, toasts) : vérifié par les fonctions, pas encore à l'écran.
+- [x] **7.39** Marqueurs nommés « flick », « kunai », « dash », « Kunai » et un sans nom > Préparer les coupes : `♪ syllabe · flick`… ; chaque plan prend un clip du bon dossier, le sans-nom prend la catégorie du panneau. Testé dans AE le 19/12.
+- [ ] **7.38** Parcours complet depuis le panneau lui-même, à la souris (onglets, tuiles, réglages, toasts).
+
+### LithFX Auto (panneau à part)
+- [x] **7.40** « Montage complet » sur 6 marqueurs (flick, kunai, dash, Kunai, sans nom) : 5 plans, 5 impacts dont 3 shake (kunai + plans courts), 5 sons (son par catégorie), 5 mots, flash/zoom/fondu. Lancé depuis le panneau dans AE le 19/12 (≈ 9 min, surtout la recherche des kills).
+- [x] **7.41** Relancer une étape (ex. Impacts) remplace ses calques au lieu d'empiler ; « Retirer » enlève tout ce qui est étiqueté « LithFX auto » (tests).
+- [ ] **7.42** Un seul Ctrl+Z annule le montage complet (groupe d'annulation unique ; vérifié en test, pas encore à la main dans AE).
+- [x] **7.44** Sons : icône du skin + nom + ▶ ; Blade Storm sur les kunais, démarre pile sur la coupe (1,600 / 2,900 / 4,400 dans AE le 20/12) ; prime avancé de 10 ms ; chaque son s'arrête à la fin de son plan.
+- [ ] **7.45** À l'oreille : le Blade Storm sonne bien en démarrant sur la coupe.
+- [ ] **7.43** Rendu à juger à l'œil : force du flash, taille des paroles, shake, zoom de fin.
+- [x] **7.46** Favoris ★ des sons : en tête de liste, filtre « Favoris », gardés par nom de fichier (vérifié dans le panneau le 20/12).
+- [x] **7.47** Dossier principal : LithFX crée flick, kunai, dash left, dash right (essai sur un dossier de test : 3 créés, existants gardés) ; icônes couteau / Blade Storm / Tailwind (retourné pour la gauche).
+- [x] **7.48** Bouton + : choix parmi les 180 couteaux (recherche), crée le sous-dossier et l'ouvre ; icône du skin sur chaque sous-dossier ; clic = n'utiliser que ce couteau.
+- [x] **7.49** Dash : « dash » sans côté alterne droite / gauche (tests + montage réel : 2,30 s dash right, 3,70 s dash left).
+- [x] **7.50** Sons d'armes fournis (sounds/weapons, 56 mp3, 13 Mo) ; téléchargés depuis GitHub s'ils manquent après une mise à jour par le panneau (assets.json). À vérifier après publication chez un pote.
+- [x] **7.51** Corrigé : la recherche des kills pouvait rester bloquée sur un clip (rappels asynchrones de Node dans CEP) → appels synchrones ; montage complet réel de 6 plans le 20/12.
 
 ## 8. Panneau et confort
 - [ ] **8.1** Panneau ancré étroit : la liste s'ouvre en cliquant sur le titre ▾.

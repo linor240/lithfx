@@ -2,7 +2,7 @@
 titre: LithFX
 type: projet
 statut: en cours
-version: 4.6
+version: 4.7
 dépôt: https://github.com/linor240/lithfx
 mis à jour: 2026-12-19
 tags: [projet, after-effects, plugin, edits-valorant, lithfx]
@@ -86,7 +86,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 - **Placer les clips :** un clip par marqueur, coupé au suivant. Options : type de marqueur, 1 sur N, ordre (pile ou sélection), à partir de l'indicateur de temps.
 - **Montage auto** (4.6, visible seulement si Clip Studio est installé sur le PC) :
   1. *Coupes :* je pose un marqueur par coupe (touche * pendant la lecture, sur la syllabe choisie). « Préparer les coupes » les transforme en `♪ syllabe`. Option désactivée par défaut : combler les silences avec un `♪ temps` sur chaque temps de la musique. Les marqueurs de l'analyse musicale ne servent jamais.
-  2. *Clips :* un de mes dossiers triés (`D:\Valorant\clips crop\300 fps\<flick | kunai | dash…>`, ordre chronologique ou au hasard) ou ma sélection dans la timeline. LithFX n'analyse que les clips nécessaires pour remplir les coupes.
+  2. *Clips :* un marqueur nommé comme un dossier (« kunai », « flick », « dash » = tous les dossiers qui commencent par dash) prend un clip de ce dossier, pour mélanger les catégories (idée vue dans TaicoFX). Un marqueur sans nom prend la catégorie choisie dans le panneau : un de mes dossiers triés (`D:\Valorant\clips crop\300 fps\<flick | kunai | dash…>`, ordre chronologique ou au hasard) ou ma sélection dans la timeline. LithFX n'analyse que les clips nécessaires pour remplir les coupes.
   3. *Kills :* Clip Studio (`analyser --json`, cache partagé) donne l'instant à 0,1 s près, puis LithFX trouve l'image exacte où mon entrée apparaît dans le killfeed. Sur les clips courts (kunai surtout), LithFX lit tout le killfeed lui-même : Clip Studio y rate souvent le pseudo.
   4. *Montage :* image du kill = image de la coupe, plan jusqu'au marqueur suivant (le dernier marqueur dure l'écart habituel), un plan par kill. Clip importé dans le chutier « Montage auto · <catégorie> », plein écran comme Ctrl+Alt+F, speed ramp Signature. Vidéo trop courte : la fin est ralentie, jamais de trou. Un seul Ctrl+Z annule tout.
 
@@ -196,6 +196,7 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
 | 4.4 | 19/12 | Mode développeur caché : export de la structure d'un montage (JSON) |
 | 4.5 | 19/12 | Outils > Speed ramp (aller, arrêt, retour) avec les valeurs mesurées sur mes edits |
 | 4.6 | 19/12 | Musique > Montage auto (avec Clip Studio) : kills de mes dossiers triés calés à l'image sur mes coupes, plein écran, speed ramp ; correctif du speed ramp sur un clip sans Time Remap |
+| 4.7 | 19/12 | Panneau à part « LithFX Auto » (auto.html, js/autopanel.js) : Montage complet en un clic (clips, impacts, sons de kill, paroles, finitions, un seul Ctrl+Z) ; marqueurs nommés « kunai » / « flick » / « dash » ; kills calés à l'image source près ; LithAuto exposé sur window (l'entrée Montage auto n'apparaissait pas en 4.6) ; dossier principal (structure créée par LithFX), sous-dossiers par couteau avec icônes, dash alternés droite/gauche, sons d'armes fournis (sounds/weapons + assets.json), ★ favoris |
 
 ---
 
@@ -232,7 +233,6 @@ tags: [projet, after-effects, plugin, edits-valorant, lithfx]
      - Piste pour mes potes : `scanKills` n'a besoin que de ffmpeg (pas de Python ni de Clip Studio). Il pourrait servir seul sur des clips découpés.
      - Détection automatique des syllabes testée puis abandonnée : 43 % des coupes d'Under Arrest retrouvées, autant que le hasard. Les coupes viennent de marqueurs posés à la main.
   4. ~~Kill calé sur une coupe + speed ramp.~~ Fait en 4.6. Reste : impacts (shakes), puis montage complet.
-     - Idée (vue dans TaicoFX) : un marqueur nommé « kunai » ou « flick » prend un clip du dossier du même nom, pour mélanger les catégories dans un drop.
   5. Garde-fous : travail dans une copie de la comp, aperçu avant d'appliquer, un seul Ctrl+Z, tests automatiques sur mes fichiers.
 - [ ] Idée non faite, proposée en option : afficher ma playlist Spotify dans le panneau (titres seulement) avec un ✓ pour les morceaux déjà présents dans mon dossier de sons.
 

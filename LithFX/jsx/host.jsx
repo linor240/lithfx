@@ -939,12 +939,13 @@
             var mp = c.markerProperty, i, fr = c.frameDuration, n = 0;
             for (i = mp.numKeys; i >= 1; i--) {
                 var cm = mp.keyValue(i).comment;
-                if (cm === MK + "syllabe" || cm === MK + "temps") mp.removeKey(i);
+                if (/^\u266A (syllabe|temps)( \u00B7 |$)/.test(cm)) mp.removeKey(i);
             }
             for (i = 0; i < a.cuts.length; i++) {
                 var t = Math.round(a.cuts[i].t / fr) * fr;
                 if (t < 0 || t > c.duration) continue;
-                var mv = new MarkerValue(MK + a.cuts[i].k);
+                // « ♪ syllabe · kunai » : la catégorie que tu as écrite sur ton marqueur suit la coupe
+                var mv = new MarkerValue(MK + a.cuts[i].k + (a.cuts[i].cat ? " \u00B7 " + a.cuts[i].cat : ""));
                 try { mv.label = a.cuts[i].k === "syllabe" ? 13 : 16; } catch (e) { }
                 mp.setValueAtTime(t, mv); n++;
             }
@@ -992,49 +993,298 @@
     }
     API.pickClipFolder = function (a) {
         var start = Folder(a && a.folder ? a.folder : Folder.myDocuments.fsName);
-        var f = start.selectDlg("Choisis le dossier qui contient tes catégories (flick, kunai, dash…)");
+        var f = start.selectDlg("Choisis ton dossier principal de clips (LithFX y crée flick, kunai, dash left, dash right)");
         return f ? f.fsName : "";
     };
     API.autoEdit = function (a) {
-        var c = comp(), fps = c.frameRate, done = 0, ramped = 0, skipped = [];
+        var c = comp();
+        return undo("Montage auto", function () { return editItems(c, a); });
+    };
+    function editItems(c, a) {
+        var fps = c.frameRate, done = 0, ramped = 0, skipped = [];
         var byIdx = {}, i;
         for (i = 1; i <= c.numLayers; i++) byIdx[i] = c.layer(i);
-        return undo("Montage auto", function () {
-            for (i = 0; i < a.items.length; i++) {
-                var it = a.items[i], L = it.file ? null : byIdx[it.idx];
-                try {
-                    if (it.file) {
-                        L = c.layers.add(footageFor(it.file, a.bin || "Montage auto"));
-                        if (L.timeRemapEnabled) L.timeRemapEnabled = false;
-                        if (!it.srcFps) try { it.srcFps = L.source.frameRate; } catch (e) { }
-                    }
-                    if (!L) { skipped.push({ name: "calque " + it.idx, why: "introuvable" }); continue; }
-                    if (it.dup && !it.file) L = L.duplicate();
-                    var locked = L.locked; if (locked) L.locked = false;
+        for (i = 0; i < a.items.length; i++) {
+            var it = a.items[i], L = it.file ? null : byIdx[it.idx];
+            try {
+                if (it.file) {
+                    L = c.layers.add(footageFor(it.file, a.bin || "Montage auto"));
                     if (L.timeRemapEnabled) L.timeRemapEnabled = false;
-                    // le kill (première image où son entrée est dans le killfeed) tombe pile sur la coupe ;
-                    // un quart d'image source de marge pour ne pas afficher l'image d'avant
-                    var eps = 0.25 / Math.max(fps, it.srcFps || fps);
-                    // dans AE, changer le point d'entrée décale aussi la sortie (durée gardée) : entrée d'abord, sortie en dernier
-                    L.startTime = it.start - it.kill - eps;
-                    // pas assez de vidéo jusqu'au marqueur suivant : Time Remap avant d'allonger (sinon AE coupe le
-                    // calque à la fin de sa vidéo), la fin est ralentie par le ramp ou, sans ramp, en vitesse constante
-                    var srcEnd = L.startTime + L.source.duration, stretch = it.end > srcEnd - 1e-6;
-                    if (stretch) L.timeRemapEnabled = true;
-                    L.inPoint = it.start;
-                    L.outPoint = it.end;
-                    if (a.fill) fillComp(L, c);
-                    if (stretch && !a.ramp) slowTail(L, it.start, it.end, it.kill + eps, L.source.duration - 1 / Math.max(fps, it.srcFps || fps));
-                    done++;
-                    if (a.ramp) {
-                        var why = rampLayer(L, a.ramp, fps);
-                        if (why) skipped.push({ name: L.name, why: "speed ramp : " + why }); else ramped++;
-                    }
-                    if (locked) L.locked = true;
-                } catch (e) { skipped.push({ name: L ? L.name : "?", why: String(e.message || e) }); }
+                    if (!it.srcFps) try { it.srcFps = L.source.frameRate; } catch (e) { }
+                }
+                if (!L) { skipped.push({ name: "calque " + it.idx, why: "introuvable" }); continue; }
+                if (it.dup && !it.file) L = L.duplicate();
+                var locked = L.locked; if (locked) L.locked = false;
+                if (L.timeRemapEnabled) L.timeRemapEnabled = false;
+                // le kill (première image où son entrée est dans le killfeed) tombe pile sur la coupe ;
+                // un quart d'image source de marge pour ne pas afficher l'image d'avant
+                var eps = 0.25 / Math.max(fps, it.srcFps || fps);
+                // dans AE, changer le point d'entrée décale aussi la sortie (durée gardée) : entrée d'abord, sortie en dernier
+                L.startTime = it.start - it.kill - eps;
+                // pas assez de vidéo jusqu'au marqueur suivant : Time Remap avant d'allonger (sinon AE coupe le
+                // calque à la fin de sa vidéo), la fin est ralentie par le ramp ou, sans ramp, en vitesse constante
+                var srcEnd = L.startTime + L.source.duration, stretch = it.end > srcEnd - 1e-6;
+                if (stretch) L.timeRemapEnabled = true;
+                L.inPoint = it.start;
+                L.outPoint = it.end;
+                if (a.fill) fillComp(L, c);
+                if (stretch && !a.ramp) slowTail(L, it.start, it.end, it.kill + eps, L.source.duration - 1 / Math.max(fps, it.srcFps || fps));
+                tagLayer(L, "clip", it.key || a.key || "");
+                done++;
+                if (a.ramp) {
+                    var why = rampLayer(L, a.ramp, fps);
+                    if (why) skipped.push({ name: L.name, why: "speed ramp : " + why }); else ramped++;
+                }
+                if (locked) L.locked = true;
+            } catch (e) { skipped.push({ name: L ? L.name : "?", why: String(e.message || e) }); }
+        }
+        return { done: done, ramped: ramped, skipped: skipped };
+    }
+
+    // ------------------------------------------------------------------ montage auto : habillage (impacts, sons, paroles, finitions)
+    // Chaque calque créé par le montage auto porte un commentaire « LithFX auto · <sorte> · <catégorie> » : on les
+    // retrouve pour habiller les plans, et on remplace l'habillage précédent au lieu de l'empiler.
+    var AUTO_TAG = "LithFX auto";
+    function tagLayer(L, kind, key) { try { L.comment = AUTO_TAG + " \u00B7 " + kind + (key ? " \u00B7 " + key : ""); } catch (e) { } }
+    function tagOf(L) {
+        var m; try { m = /^LithFX auto \u00B7 ([^\u00B7]+?)(?: \u00B7 (.*))?$/.exec(L.comment || ""); } catch (e) { m = null; }
+        return m ? { kind: m[1], key: m[2] || "" } : null;
+    }
+    function autoLayers(c, kind) {
+        var out = [], i, t;
+        for (i = 1; i <= c.numLayers; i++) { t = tagOf(c.layer(i)); if (t && (!kind || t.kind === kind)) out.push(c.layer(i)); }
+        return out;
+    }
+    function removeAuto(c, kinds) {
+        var n = 0, i, t, k;
+        for (i = c.numLayers; i >= 1; i--) {
+            t = tagOf(c.layer(i)); if (!t) continue;
+            for (k = 0; k < kinds.length; k++) if (kinds[k] === t.kind) { var L = c.layer(i); if (L.locked) L.locked = false; L.remove(); n++; break; }
+        }
+        return n;
+    }
+    // les plans à habiller : les clips du montage auto, sinon les calques sélectionnés (montage fait à la main)
+    function autoPlans(c) {
+        var ls = autoLayers(c, "clip"), out = [], i;
+        if (!ls.length) { var s = c.selectedLayers; for (i = 0; i < s.length; i++) if (s[i].hasVideo) ls.push(s[i]); }
+        for (i = 0; i < ls.length; i++) { var t = tagOf(ls[i]); out.push({ L: ls[i], start: ls[i].inPoint, end: ls[i].outPoint, key: t ? t.key : "" }); }
+        out.sort(function (x, y) { return x.start - y.start; });
+        if (!out.length) throw new Error("Aucun plan : lance le montage auto, ou sélectionne tes clips.");
+        return out;
+    }
+    var FX_OK = null;
+    function hasFx(m) {
+        if (!FX_OK) { FX_OK = {}; try { var E = app.effects; for (var i = 0; i < E.length; i++) FX_OK[E[i].matchName] = true; } catch (e) { } }
+        return !!FX_OK[m];
+    }
+    function easeKey(p, k, inInf, outInf) {
+        for (var n = 1; n <= 3; n++) {
+            var ei = [], eo = [];
+            for (var d = 0; d < n; d++) { ei.push(new KeyframeEase(0, Math.max(0.1, inInf))); eo.push(new KeyframeEase(0, Math.max(0.1, outInf))); }
+            try { p.setTemporalEaseAtKey(k, ei, eo); return; } catch (e) { }
+        }
+    }
+    // clés : [[t, v, influence entrée, influence sortie], …] ; sans influence = linéaire
+    function setKeys(p, keys) {
+        var i, k;
+        for (i = 0; i < keys.length; i++) p.setValueAtTime(keys[i][0], keys[i][1]);
+        for (i = 0; i < keys.length; i++) {
+            k = p.nearestKeyIndex(keys[i][0]);
+            if (keys[i][2] === undefined) { try { p.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR); } catch (e) { } }
+            else easeKey(p, k, keys[i][2], keys[i][3]);
+        }
+    }
+    function fx(L, match, name) { var e = L.property("ADBE Effect Parade").addProperty(match); if (name) try { e.name = name; } catch (x) { } return e; }
+    // Recette mesurée sur mes edits (ANALYSE-EDITS §4). Valeurs par plan : début s, fin e (temps comp).
+    //  arrivée : Warp (style 12, axe horizontal) courbure −50 → 0 et Z Dist 0,9 → 1 en 19 images (lissage 13 / 87 %)
+    //  coupe   : vers la fin, échelle hauteur 100 → 113 et courbure 0 → −70 jusqu'à la dernière image
+    //  flash   : luminosité 3,24 → 1 en 25 images au début ; rotation 0 / 1 / 0 / −1 / 0 sur 12 images
+    function impactPlan(s, e, fr, o) {
+        var D = e - s, P = {}, arr = Math.min(19 * fr, D / 2), cut = Math.min(10 * fr, D / 2), fl = Math.min(25 * fr, D), wg = Math.min(12 * fr, D);
+        var last = Math.max(s + fr, e - fr);
+        P.bend = []; P.zdist = []; P.scaleH = []; P.bright = []; P.rot = [];
+        if (o.arrive) { P.bend.push([s, -50, 13, 13], [s + arr, 0, 87, 87]); P.zdist.push([s, 0.9, 13, 13], [s + arr, 1, 87, 87]); }
+        if (o.cut && last - cut > s + 1e-6) { P.bend.push([last - cut, 0, 33, 33], [last, -70, 80, 80]); P.scaleH.push([last - cut, 100, 33, 33], [last, 113, 80, 80]); }
+        // pic sur la coupe puis retombée rapide (poignée courte au départ, longue à l'arrivée)
+        if (o.flash) P.bright.push([s, o.flashPeak || 3.24, 33, 5], [s + fl, 1, 90, 33]);
+        if (o.wiggle && wg >= 4 * fr) P.rot.push([s, 0], [s + wg / 4, 1], [s + wg / 2, 0], [s + 3 * wg / 4, -1], [s + wg, 0]);
+        return P;
+    }
+    function mapKeys(keys, f) { var o = []; for (var i = 0; i < keys.length; i++) o.push([keys[i][0], f(keys[i][1]), keys[i][2], keys[i][3]]); return o; }
+    var adjSrc = null;
+    function adjLayer(c, name, s, e, above) {
+        var L;
+        try { L = adjSrc ? c.layers.add(adjSrc) : null; } catch (x) { L = null; }
+        if (!L) { L = c.layers.addSolid([1, 1, 1], name, c.width, c.height, c.pixelAspect || 1, c.duration); adjSrc = L.source; }
+        L.name = name; L.adjustmentLayer = true;
+        L.startTime = 0; L.inPoint = s; L.outPoint = e;
+        if (above) try { L.moveBefore(above); } catch (x) { }
+        return L;
+    }
+    function doImpacts(c, a) {
+        var plans = autoPlans(c), fr = c.frameDuration, sap = a.sapphire !== false && hasFx("S_BlurMoCurves"), n = 0, shaken = 0, i;
+        removeAuto(c, ["impact"]); adjSrc = null;
+        var only = a.keys || null; // catégories à habiller (null = toutes)
+        for (i = 0; i < plans.length; i++) {
+            var pl = plans[i], inKeys = !only || only.indexOf(pl.key || "") >= 0;
+            var shake = !!a.shake && ((a.shakeKeys && a.shakeKeys.indexOf(pl.key || "") >= 0) || (pl.end - pl.start) <= (a.shortFrames || 13) * fr + 1e-6);
+            if (!inKeys && !shake) continue;
+            var P = impactPlan(pl.start, pl.end, fr, inKeys ? a : {});
+            var L = adjLayer(c, "Impact " + (i + 1), pl.start, pl.end, pl.L);
+            if (P.bend.length) { var w = fx(L, "ADBE WRPMESH", "Impact · Warp"); w.property("ADBE WRPMESH-0001").setValue(12); w.property("ADBE WRPMESH-0002").setValue(1); setKeys(w.property("ADBE WRPMESH-0003"), P.bend); }
+            if (sap && (P.zdist.length || P.bright.length || P.rot.length)) {
+                var b = fx(L, "S_BlurMoCurves", "Impact · BlurMoCurves");
+                if (P.zdist.length) setKeys(b.property("S_BlurMoCurves-0051"), P.zdist);
+                if (P.bright.length) setKeys(b.property("S_BlurMoCurves-0058"), P.bright);
+                if (P.rot.length) setKeys(b.property("S_BlurMoCurves-0052"), P.rot);
+            } else if (P.zdist.length || P.bright.length || P.rot.length) {
+                // sans Sapphire : Transform (zoom qui se pose + flou de mouvement) et Exposition (flash)
+                if (P.zdist.length || P.rot.length) {
+                    var t1 = fx(L, "ADBE Geometry2", "Impact · Arrivée");
+                    if (P.zdist.length) setKeys(t1.property("ADBE Geometry2-0003"), mapKeys(P.zdist, function (v) { return 100 / v; }));
+                    if (P.rot.length) setKeys(t1.property("ADBE Geometry2-0007"), P.rot);
+                    t1.property("ADBE Geometry2-0009").setValue(0); t1.property("ADBE Geometry2-0010").setValue(180);
+                }
+                if (P.bright.length) { var ex = fx(L, "ADBE Exposure2", "Impact · Flash"); setKeys(ex.property("ADBE Exposure2-0003"), mapKeys(P.bright, function (v) { return Math.log(v) / Math.LN2; })); }
             }
-            return { done: done, ramped: ramped, skipped: skipped };
+            if (P.scaleH.length) { var t2 = fx(L, "ADBE Geometry2", "Impact · Coupe"); t2.property("ADBE Geometry2-0011").setValue(0); setKeys(t2.property("ADBE Geometry2-0003"), P.scaleH); }
+            if (shake) {
+                var sh = fx(L, "ADBE Geometry2", "Impact · Shake"), A = { frames: a.shakeFrames || 12, freq: a.shakeFreq || 14, amp: a.shakeAmp || 40, rot: a.shakeRot || 2, zoom: a.shakeZoom || 10 };
+                sh.property("ADBE Geometry2-0002").expression = exprMove([Math.round(pl.start * 1000) / 1000], A, fr, A.amp, 7 + i, false);
+                if (A.zoom > 0) sh.property("ADBE Geometry2-0003").expression = exprZoom([Math.round(pl.start * 1000) / 1000], A, fr);
+                if (A.rot > 0) sh.property("ADBE Geometry2-0007").expression = exprMove([Math.round(pl.start * 1000) / 1000], A, fr, A.rot, 31 + i, true);
+                sh.property("ADBE Geometry2-0009").setValue(0); sh.property("ADBE Geometry2-0010").setValue(180);
+                shaken++;
+            }
+            tagLayer(L, "impact", pl.key); n++;
+        }
+        return { impacts: n, shakes: shaken, sapphire: sap };
+    }
+    // un son de kill par plan, posé pile sur la coupe ; son choisi par catégorie, sinon le son par défaut
+    function doSounds(c, a) {
+        var plans = autoPlans(c), n = 0, i, miss = {};
+        removeAuto(c, ["son"]);
+        for (i = 0; i < plans.length; i++) {
+            var f = (a.byKey && a.byKey[plans[i].key]) || a.file;
+            if (!f) continue;
+            if (!File(f).exists) { miss[f] = 1; continue; }
+            var L = c.layers.add(footageFor(f, "Montage auto \u00B7 sons"));
+            // l'attaque du son (début réel dans le mp3, mesuré par le panneau) tombe sur la coupe
+            var lead = (a.lead && a.lead[f]) || 0;
+            L.startTime = plans[i].start - (a.offset || 0) * c.frameDuration - lead;
+            // le son s'arrête avec le plan : sinon les kills 2 à 5 du mp3 continuent derrière
+            if (a.cut !== false) try { L.outPoint = Math.min(plans[i].end, L.startTime + L.source.duration); } catch (e) { }
+            try { L.moveToEnd(); } catch (e) { }
+            tagLayer(L, "son", plans[i].key); n++;
+        }
+        var m = []; for (var k in miss) m.push(k);
+        return { sounds: n, missing: m };
+    }
+    // paroles : un mot (ou une ligne) par plan, calé sur le plan ; Bevel Alpha + Glow, mode Addition,
+    // échelle 100 → 150 et opacité 100 → 0 sur toute la durée du plan
+    function doTexts(c, a) {
+        var plans = autoPlans(c), words = a.words || [], n = 0, i;
+        removeAuto(c, ["texte"]);
+        for (i = 0; i < plans.length && i < words.length; i++) {
+            var w = String(words[i]); if (!w) continue;
+            var pl = plans[i], L = c.layers.addText(w), td = L.property("ADBE Text Properties").property("ADBE Text Document"), d = td.value;
+            d.fontSize = a.size || 150; d.fillColor = [1, 1, 1]; d.applyFill = true; d.applyStroke = false;
+            try { d.justification = ParagraphJustification.CENTER_JUSTIFY; } catch (e) { }
+            if (a.font) try { d.font = a.font; } catch (e) { }
+            if (a.caps) d.text = w.toUpperCase();
+            td.setValue(d);
+            L.startTime = 0; L.inPoint = pl.start; L.outPoint = pl.end;
+            var tr = L.property("ADBE Transform Group");
+            try { var r = L.sourceRectAtTime(pl.start, false); tr.property("ADBE Anchor Point").setValue([r.left + r.width / 2, r.top + r.height / 2]); } catch (e) { }
+            tr.property("ADBE Position").setValue([c.width / 2, c.height / 2]);
+            setKeys(tr.property("ADBE Scale"), [[pl.start, [100, 100]], [pl.end, [150, 150]]]);
+            setKeys(tr.property("ADBE Opacity"), [[pl.start, 100], [pl.end, 0]]);
+            if (hasFx("ADBE Bevel Alpha")) { var bv = fx(L, "ADBE Bevel Alpha"); bv.property("ADBE Bevel Alpha-0001").setValue(4); bv.property("ADBE Bevel Alpha-0004").setValue(0.5); }
+            if (hasFx("ADBE Glo2")) { var gl = fx(L, "ADBE Glo2"); gl.property("ADBE Glo2-0002").setValue(153); gl.property("ADBE Glo2-0003").setValue(85); gl.property("ADBE Glo2-0004").setValue(1); }
+            try { L.blendingMode = BlendingMode.ADD; } catch (e) { }
+            try { L.moveBefore(pl.L); } catch (e) { }
+            tagLayer(L, "texte", pl.key); n++;
+        }
+        return { texts: n };
+    }
+    // finitions : flash blanc (1re coupe et/ou ♪ DROP), zoom de fin 135 → 100 sur le dernier plan, fondu au noir,
+    // zone de travail sur le montage
+    function doFinish(c, a) {
+        var plans = autoPlans(c), fr = c.frameDuration, out = { flashes: 0, zoom: false, fade: false }, i;
+        removeAuto(c, ["fin"]);
+        var first = plans[0], last = plans[plans.length - 1], times = [];
+        if (a.flashFirst) times.push(first.start);
+        if (a.flashDrops) {
+            var mp = c.markerProperty;
+            for (i = 1; i <= mp.numKeys; i++) if (/^\u266A DROP/.test(mp.keyValue(i).comment)) times.push(mp.keyTime(i));
+        }
+        for (i = 0; i < times.length; i++) {
+            var dup = false; for (var j = 0; j < i; j++) if (Math.abs(times[j] - times[i]) < fr / 2) dup = true;
+            if (dup) continue;
+            var t = Math.round(times[i] / fr) * fr, W = c.layers.addSolid([1, 1, 1], "Flash blanc", c.width, c.height, c.pixelAspect || 1, c.duration);
+            W.startTime = 0; W.inPoint = t; W.outPoint = Math.min(c.duration, t + (a.flashFrames || 18) * fr);
+            setKeys(W.property("ADBE Transform Group").property("ADBE Opacity"), [[t, 100, 33, 33], [W.outPoint - fr, 0, 70, 70]]);
+            tagLayer(W, "fin", "flash"); out.flashes++;
+        }
+        if (a.endZoom) {
+            var Z = adjLayer(c, "Zoom de fin", last.start, last.end, null), zt = fx(Z, "ADBE Geometry2", "Fin · Zoom");
+            setKeys(zt.property("ADBE Geometry2-0003"), [[last.start, 135, 33, 33], [last.end - fr, 100, 80, 80]]);
+            Z.moveToBeginning(); tagLayer(Z, "fin", "zoom"); out.zoom = true;
+        }
+        if (a.fade) {
+            var f0 = Math.max(last.start, last.end - (a.fadeFrames || 10) * fr), B = c.layers.addSolid([0, 0, 0], "Fondu au noir", c.width, c.height, c.pixelAspect || 1, c.duration);
+            B.startTime = 0; B.inPoint = f0; B.outPoint = last.end;
+            setKeys(B.property("ADBE Transform Group").property("ADBE Opacity"), [[f0, 0], [last.end - fr, 100]]);
+            B.moveToBeginning(); tagLayer(B, "fin", "noir"); out.fade = true;
+        }
+        if (a.workArea) { c.workAreaStart = Math.max(0, first.start - 0.2); c.workAreaDuration = Math.min(c.duration - c.workAreaStart, last.end - c.workAreaStart + 0.2); }
+        return out;
+    }
+    API.autoImpacts = function (a) { var c = comp(); return undo("Impacts du montage auto", function () { return doImpacts(c, a); }); };
+    API.autoSounds = function (a) { var c = comp(); return undo("Sons de kill", function () { return doSounds(c, a); }); };
+    API.autoTexts = function (a) { var c = comp(); return undo("Paroles", function () { return doTexts(c, a); }); };
+    API.autoFinish = function (a) { var c = comp(); return undo("Finitions", function () { return doFinish(c, a); }); };
+    // tout le montage en une fois, un seul Ctrl+Z ; replace : retire d'abord le montage auto précédent de cette comp
+    API.autoBuild = function (a) {
+        var c = comp();
+        return undo("Montage complet", function () {
+            var r = { removed: 0 };
+            if (a.replace) r.removed = removeAuto(c, ["clip", "impact", "son", "texte", "fin"]);
+            r.edit = editItems(c, a);
+            if (!r.edit.done) return r;
+            if (a.impacts) r.impacts = doImpacts(c, a.impacts);
+            if (a.sounds) r.sounds = doSounds(c, a.sounds);
+            if (a.texts && a.texts.words && a.texts.words.length) r.texts = doTexts(c, a.texts);
+            if (a.finish) r.finish = doFinish(c, a.finish);
+            return r;
         });
+    };
+    API.autoClear = function (a) { var c = comp(); return undo("Retirer le montage auto", function () { return removeAuto(c, a.kinds || ["clip", "impact", "son", "texte", "fin"]); }); };
+    API.autoState = function () {
+        var c = null; try { c = comp(); } catch (e) { }
+        var o = { sapphire: hasFx("S_BlurMoCurves"), comp: c ? c.name : "", n: {} };
+        if (c) for (var i = 1; i <= c.numLayers; i++) { var t = tagOf(c.layer(i)); if (t) o.n[t.kind] = (o.n[t.kind] || 0) + 1; }
+        return o;
+    };
+    // change la catégorie d'une coupe (« ♪ syllabe · kunai ») depuis le panneau
+    API.autoSetCut = function (a) {
+        var c = comp(), mp = c.markerProperty, fr = c.frameDuration;
+        return undo("Catégorie de la coupe", function () {
+            for (var i = 1; i <= mp.numKeys; i++) {
+                if (Math.abs(mp.keyTime(i) - a.t) > fr / 2) continue;
+                var mv = mp.keyValue(i), m = /^(\u266A (?:syllabe|temps))/.exec(mv.comment);
+                if (!m) continue;
+                var nv = new MarkerValue(m[1] + (a.key ? " \u00B7 " + a.key : ""));
+                try { nv.label = mv.label; } catch (e) { }
+                mp.removeKey(i); mp.setValueAtTime(a.t, nv);
+                return true;
+            }
+            throw new Error("Coupe introuvable à " + a.t.toFixed(2) + " s");
+        });
+    };
+    API.pickFile = function (a) {
+        var f = File.openDialog(a && a.title ? a.title : "Choisis un fichier", a && a.filter ? a.filter : "*.*");
+        return f ? f.fsName : "";
     };
 
     // ------------------------------------------------------------------ dev : structure d'un montage (JSON) pour l'analyse

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.lithfx.panel" ExtensionBundleVersion="4.6.0"
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.lithfx.panel" ExtensionBundleVersion="4.7.0"
     ExtensionBundleName="LithFX" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.lithfx.panel.main" Version="4.6.0"/>
+    <Extension Id="com.lithfx.panel.main" Version="4.7.0"/>
+    <Extension Id="com.lithfx.panel.auto" Version="4.7.0"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -37,6 +38,32 @@
             <Size><Height>680</Height><Width>760</Width></Size>
             <MinSize><Height>280</Height><Width>260</Width></MinSize>
             <MaxSize><Height>4000</Height><Width>4000</Width></MaxSize>
+          </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+    <!-- LithFX Auto : panneau du montage auto, sans entrée dans Fenêtre > Extensions (il s'ouvre depuis LithFX > Musique,
+         seulement si Clip Studio est installé) -->
+    <Extension Id="com.lithfx.panel.auto">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./auto.html</MainPath>
+          <ScriptPath>./jsx/host.jsx</ScriptPath>
+          <CEFCommandLine>
+            <Parameter>--allow-file-access-from-files</Parameter>
+            <Parameter>--allow-file-access</Parameter>
+            <Parameter>--enable-nodejs</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>true</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Panel</Type>
+          <Geometry>
+            <Size><Height>760</Height><Width>420</Width></Size>
+            <MinSize><Height>360</Height><Width>300</Width></MinSize>
+            <MaxSize><Height>4000</Height><Width>2000</Width></MaxSize>
           </Geometry>
         </UI>
       </DispatchInfo>

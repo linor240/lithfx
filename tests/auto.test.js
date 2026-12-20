@@ -29,6 +29,25 @@ const A = require(path.join(__dirname, "..", "LithFX", "js", "auto.js"));
   assert.strictEqual(u.clips[0].start, 1); assert.strictEqual(u.clips[0].end, 1.5);
 }
 
+// ------------------------------------------------------------------ marqueurs typés (« kunai », « flick »…)
+{
+  const fps = 60, K = (id, kill, srcDur) => ({ id, kill, srcDur: srcDur || 3 });
+  const marks = [{ t: 1, key: "flick" }, { t: 1.5, key: "kunai" }, { t: 2, key: "flick" }, { t: 2.5, key: "dash" }];
+  const p = A.planTyped(marks, { flick: [K("f1", 1), K("f2", 2.99), K("f3", 0.5)], kunai: [K("k1", 0.3, 0.6)], dash: [] }, fps);
+  // chaque marqueur prend le prochain clip de SA catégorie ; f2 (pas de vidéo après le kill) est sauté
+  assert.deepStrictEqual(p.clips.map((c) => [c.id, c.key, c.start, c.end]), [["f1", "flick", 1, 1.5], ["k1", "kunai", 1.5, 2], ["f3", "flick", 2, 2.5]]);
+  assert.ok(Math.abs(p.clips[1].slow - (0.3 - 1 / 60) / 0.5) < 1e-9, "kunai court : fin ralentie");
+  assert.deepStrictEqual(p.skipped.map((x) => [x.t, x.why]), [[2.5, "plus de clip « dash »"]]);
+  // un même kill n'est jamais posé deux fois, même s'il est dans deux catégories (« dash » et « dash left »)
+  const q = A.planTyped([{ t: 1, key: "dash" }, { t: 2, key: "dash left" }], { dash: [K("d1", 1)], "dash left": [K("d1", 1), K("d2", 1)] }, fps);
+  assert.deepStrictEqual(q.clips.map((c) => c.id), ["d1", "d2"]);
+  // nom de marqueur → dossiers
+  const cats = ["dash left", "dash right", "flick", "kunai"];
+  assert.deepStrictEqual(A.matchCats("Kunai", cats), ["kunai"]);
+  assert.deepStrictEqual(A.matchCats("dash", cats), ["dash left", "dash right"]);
+  assert.deepStrictEqual(A.matchCats("drop", cats), []);
+}
+
 // ------------------------------------------------------------------ coupes : syllabes + tempo dans les trous
 {
   const beats = []; for (let b = 0; b < 8; b += 0.5) beats.push(b);
@@ -160,6 +179,11 @@ const rep = (n, e) => Array.from({ length: n }, () => e);
   comp.markerProperty.setValueAtTime(5, new MarkerValue("♪ DROP 1")); comp.markerProperty.setValueAtTime(6, new MarkerValue("♪ temps"));
   assert.strictEqual(callAE("autoCuts", { cuts: [{ t: 1.004, k: "syllabe" }, { t: 1.5, k: "temps" }] }), 2);
   assert.deepStrictEqual(comp.markerProperty.keys.map((k) => [Math.round(k.t * 60), k.v.comment]), [[60, "♪ syllabe"], [90, "♪ temps"], [300, "♪ DROP 1"]]);
+  // marqueurs nommés : la catégorie suit la coupe, et elle est bien remplacée au passage suivant
+  assert.strictEqual(callAE("autoCuts", { cuts: [{ t: 1, k: "syllabe", cat: "kunai" }, { t: 2, k: "syllabe" }] }), 2);
+  assert.deepStrictEqual(comp.markerProperty.keys.map((k) => k.v.comment), ["♪ syllabe · kunai", "♪ syllabe", "♪ DROP 1"]);
+  assert.strictEqual(callAE("autoCuts", { cuts: [{ t: 1, k: "syllabe" }] }), 1);
+  assert.deepStrictEqual(comp.markerProperty.keys.map((k) => k.v.comment), ["♪ syllabe", "♪ DROP 1"]);
 
   // montage : 2 kills dans A (le 2e sur un double), 1 dans B, speed ramp Signature
   const ramp = { fwSpeed: 1.2, rwPct: 22, rwSpeed: 4, minFrames: 8 };
@@ -197,6 +221,115 @@ const rep = (n, e) => Array.from({ length: n }, () => e);
   const K2 = comp.layer(1), K1 = comp.layer(2), e2 = 0.25 / 240;
   assert.ok(Math.abs(K1.startTime - (3 - 1.0 - e2)) < 1e-9 && K1.inPoint === 3 && K1.outPoint === 3.5, "kunai 1 sur sa coupe");
   assert.ok(K2.inPoint === 3.5 && K2.outPoint === 4 && Math.abs(K2._tr_prop.keys[0].v - 2.5 - e2) < 1e-6, "kunai 2 sur sa coupe");
+
+  // ---------------- montage complet : habillage (impacts, sons, paroles, finitions), retrouvé par l'étiquette des calques
+  // compléments du faux AE : effets, solides, textes, ordre des calques, suppression
+  const grp = () => { const P = {}; return { name: "", property(n) { return P[n] || (P[n] = Object.assign(new Prop(), { _v: undefined, setValue(v) { this._v = v; }, expression: "" })); }, P }; };
+  function dress(L) {
+    const fxs = []; L.fxs = fxs; L.comment = L.comment || "";
+    const parade = { addProperty(m) { const g = grp(); g.match = m; fxs.push(g); return g; } }, base = L.property;
+    const xfm = grp();
+    L.property = (n) => (n === "ADBE Effect Parade" ? parade : n === "ADBE Transform Group" && !L.source.mainSource ? xfm : base(n));
+    L.remove = () => comp.layers.splice(comp.layers.indexOf(L), 1);
+    L.moveBefore = (o) => { comp.layers.splice(comp.layers.indexOf(L), 1); comp.layers.splice(comp.layers.indexOf(o), 0, L); };
+    L.moveToEnd = () => { comp.layers.splice(comp.layers.indexOf(L), 1); comp.layers.push(L); };
+    L.moveToBeginning = () => { comp.layers.splice(comp.layers.indexOf(L), 1); comp.layers.unshift(L); };
+    return L;
+  }
+  comp.layers.forEach(dress);
+  const addPlain = (name, extra) => { const L = dress(mkLayer(name, 30)); L.source = { duration: 30 }; Object.assign(L, extra || {}); comp.layers.unshift(L); return L; };
+  comp.layers.addSolid = (col, name) => addPlain(name, { color: col });
+  comp.layers.addText = (t) => { const L = addPlain("texte " + t); L.textDoc = { text: t }; L.property = ((b) => (n) => n === "ADBE Text Properties" ? { property: () => ({ value: L.textDoc, setValue(d) { L.textDoc = d; } }) } : b(n))(L.property); L.sourceRectAtTime = () => ({ left: -100, top: -50, width: 200, height: 100 }); return L; };
+  const addOld = comp.layers.add; comp.layers.add = (it) => { const L = dress(addOld(it)); if (/\.mp3$/.test(it.name || "")) { L.hasVideo = false; L.source.mainSource = null; } return L; };
+  app.effects = ["ADBE WRPMESH", "ADBE Geometry2", "ADBE Exposure2", "ADBE Bevel Alpha", "ADBE Glo2"].map((m) => ({ matchName: m }));
+  global.BlendingMode = { ADD: 1 }; global.ParagraphJustification = { CENTER_JUSTIFY: 1 };
+  comp.markerProperty.setValueAtTime(3.5, new MarkerValue("♪ DROP 2"));
+  const untagged = () => comp.layers.filter((L) => (L.comment || "").indexOf("LithFX auto") !== 0).length, before = untagged();
+  const rb = callAE("autoBuild", { replace: true, ramp, fill: true, bin: "Montage auto · flick + kunai", items: [
+      { file: kf, kill: 1.0, start: 10, end: 10.5, key: "flick" }, { file: kf, kill: 2.5, start: 10.5, end: 10.7, key: "kunai" }],
+    impacts: { arrive: true, cut: true, flash: true, wiggle: true, shake: true, shortFrames: 13, shakeKeys: ["kunai"] },
+    sounds: { file: "C:\\sons\\prime.mp3", byKey: { kunai: "C:\\sons\\blade.mp3" } },
+    texts: { words: ["ON", "Y VA"], caps: true }, finish: { flashFirst: true, flashDrops: true, endZoom: true, fade: true, workArea: true } });
+  assert.strictEqual(rb.edit.done, 2); assert.strictEqual(rb.impacts.impacts, 2); assert.strictEqual(rb.impacts.sapphire, false, "Sapphire absent : effets natifs");
+  assert.strictEqual(rb.impacts.shakes, 1, "shake : seulement le kunai (12 images = plan court aussi, mais le flick de 30 images non)");
+  const tagged = (k) => comp.layers.filter((L) => (L.comment || "").indexOf("LithFX auto · " + k) === 0);
+  assert.strictEqual(tagged("clip").length, 2); assert.strictEqual(tagged("impact").length, 2); assert.strictEqual(tagged("son").length, 2); assert.strictEqual(tagged("texte").length, 2);
+  assert.ok(tagged("clip")[0].comment.endsWith("· kunai") || tagged("clip")[1].comment.endsWith("· kunai"), "catégorie gardée sur le clip");
+  // impact du flick (10 → 10,5 s = 30 images) : Warp −50 → 0 (19 images, au plus la moitié du plan), puis 0 → −70 sur les 10 dernières
+  const impF = tagged("impact").find((L) => L.inPoint === 10), warp = impF.fxs.find((g) => g.match === "ADBE WRPMESH");
+  assert.ok(impF.adjustmentLayer && impF.outPoint === 10.5, "calque d'effets de la durée du plan");
+  assert.deepStrictEqual(warp.P["ADBE WRPMESH-0003"].keys.map((k) => [Math.round(k.t * 60), k.v]), [[600, -50], [615, 0], [619, 0], [629, -70]]);
+  assert.strictEqual(warp.P["ADBE WRPMESH-0001"]._v, 12, "Warp style 12");
+  const flash = impF.fxs.find((g) => g.match === "ADBE Exposure2").P["ADBE Exposure2-0003"].keys;
+  assert.ok(Math.abs(flash[0].v - Math.log2(3.24)) < 1e-9 && flash[1].v === 0, "flash : luminosité 3,24 → 1 (exposition)");
+  const impK = tagged("impact").find((L) => L.inPoint === 10.5);
+  assert.ok(impK.fxs.some((g) => g.name === "Impact · Shake" && /LithFX Shake/.test(g.P["ADBE Geometry2-0002"].expression)), "shake sur le kunai");
+  assert.ok(comp.layers.indexOf(impF) === comp.layers.indexOf(tagged("clip").find((L) => L.inPoint === 10)) - 1 || comp.layers.indexOf(impF) < comp.layers.indexOf(tagged("clip").find((L) => L.inPoint === 10)), "impact au-dessus de son clip");
+  // sons : un par plan, pile sur la coupe, son par catégorie, tout en bas
+  const sons = tagged("son");
+  assert.deepStrictEqual(sons.map((L) => [L.startTime, L.source.name]).sort(), [[10, "prime.mp3"], [10.5, "blade.mp3"]]);
+  assert.ok(comp.layers.slice(-2).every((L) => sons.includes(L)), "sons en bas de la pile");
+  assert.deepStrictEqual(sons.map((L) => L.outPoint).sort(), [10.5, 10.7], "son coupé à la fin de son plan");
+  // attaque : le coup du mp3 (110 ms pour le Blade Storm) tombe sur la coupe
+  callAE("autoSounds", { file: "C:\\sons\\prime.mp3", byKey: { kunai: "C:\\sons\\blade.mp3" }, lead: { "C:\\sons\\blade.mp3": 0.11 } });
+  const bl = tagged("son").find((L) => L.source.name === "blade.mp3");
+  assert.ok(Math.abs(bl.startTime - (10.5 - 0.11)) < 1e-9 && bl.outPoint === 10.7, "Blade Storm avancé de son attaque");
+  // paroles : un mot par plan, calé, 100 → 150 %, opacité 100 → 0, mode Addition
+  const t1 = tagged("texte").find((L) => L.inPoint === 10);
+  assert.ok(t1.outPoint === 10.5 && t1.textDoc.text === "ON" && t1.blendingMode === 1, "mot calé sur le plan");
+  // finitions : flash blanc sur la 1re coupe + les deux ♪ DROP de la comp (5 s et 3,5 s), zoom de fin, fondu au noir
+  assert.strictEqual(rb.finish.flashes, 3); assert.ok(rb.finish.zoom && rb.finish.fade);
+  assert.ok(comp.workAreaStart <= 10 && comp.workAreaStart + comp.workAreaDuration >= 10.7, "zone de travail sur le montage");
+  // relancer remplace au lieu d'empiler ; « Retirer » enlève tout ce que le montage auto a créé
+  const n1 = comp.numLayers;
+  callAE("autoImpacts", { arrive: true, cut: false, flash: false });
+  assert.strictEqual(tagged("impact").length, 2); assert.strictEqual(comp.numLayers, n1);
+  const removed = callAE("autoClear", {});
+  assert.strictEqual(comp.numLayers, before, "il ne reste que tes calques à toi (les clips montés plus haut dans ce test étaient étiquetés aussi)");
+  assert.ok(removed >= 8);
+  // catégorie d'une coupe changée depuis le panneau
+  callAE("autoCuts", { cuts: [{ t: 1, k: "syllabe" }] });
+  callAE("autoSetCut", { t: 1, key: "dash" });
+  assert.ok(comp.markerProperty.keys.some((k) => k.v.comment === "♪ syllabe · dash"));
+}
+
+// ------------------------------------------------------------------ sons de kill : attaque et skin
+{
+  const pcm = (ms, rate) => { const b = Buffer.alloc(rate * 0.5 * 2); for (let i = Math.round(ms / 1000 * rate); i < rate * 0.5; i++) b.writeInt16LE(i % 2 ? 9000 : -9000, i * 2); return b; };
+  assert.ok(Math.abs(A.onsetFromPcm(pcm(255, 8000), 8000) - 0.255) <= 0.005, "silence de tête de « defaut » : 255 ms");
+  assert.strictEqual(A.onsetFromPcm(pcm(0, 8000), 8000), 0);
+  assert.strictEqual(A.soundPreset("C:\\x\\Blade Storm Shot 1.mp3").attack, 0, "kunai : le mp3 démarre pile sur la coupe");
+  assert.strictEqual(A.soundPreset("C:\\x\\Blade Storm Shot 1.mp3").icon, "img/blade-storm.png");
+  // fichiers fournis (sons d'armes, icônes) : assets.json les liste tous, et ils existent
+  {
+    const P = require("path"), base = P.join(__dirname, "..", "LithFX"), list = JSON.parse(fs.readFileSync(P.join(base, "assets.json"), "utf8")).files;
+    const disk = ["sounds/weapons", "img"].flatMap((d) => fs.readdirSync(P.join(base, d)).map((f) => d + "/" + f)).sort();
+    assert.deepStrictEqual(list.slice().sort(), disk, "assets.json à jour (node : régénérer la liste)");
+    assert.ok(list.some((f) => /blade storm/i.test(f)) && list.includes("img/tailwind.png"));
+    assert.ok(JSON.parse(fs.readFileSync(P.join(__dirname, "..", "version.json"), "utf8")).files.includes("assets.json"), "assets.json dans version.json");
+  }
+  // dash : jamais deux fois le même côté de suite
+  {
+    const names = ["dash left", "dash out", "dash right", "flick", "kunai"], ks = (mk) => A.alternateDash(mk, names).map((m) => m.key);
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash" }, { t: 2, key: "dash" }, { t: 3, key: "flick" }, { t: 4, key: "dash" }]), ["dash right", "dash left", "flick", "dash right"]);
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash right" }, { t: 2, key: "dash" }, { t: 3, key: "dash" }]), ["dash right", "dash left", "dash right"]);
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash" }, { t: 2, key: "dash right" }]), ["dash left", "dash right"], "le 1er dash prépare le suivant nommé");
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash" }, { t: 2, key: "dash" }, { t: 3, key: "dash left" }]), ["dash left", "dash right", "dash left"]);
+    assert.deepStrictEqual(ks([{ t: 2, key: "dash" }, { t: 1, key: "dash left" }]), ["dash right", "dash left"], "ordre du temps, pas de la liste");
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash out" }, { t: 2, key: "kunai" }]), ["dash out", "kunai"], "un vrai dossier « dash out » reste tel quel");
+    assert.deepStrictEqual(ks([{ t: 1, key: "dash left", gen: true }, { t: 2, key: "dash left", gen: true }]), ["dash right", "dash left"], "coupes sans nom, catégorie par défaut = un dash");
+    assert.deepStrictEqual(A.alternateDash([{ t: 1, key: "dash" }], ["dash", "flick"]).map((m) => m.key), ["dash"], "sans dossiers gauche/droite : rien ne change");
+    assert.strictEqual(A.dashSide("Dash Gauche"), "L"); assert.strictEqual(A.dashSide("dash right"), "R"); assert.strictEqual(A.dashSide("flick"), "");
+  }
+  assert.strictEqual(A.soundPreset("prime.mp3"), null);
+  const cat = ["Prime Vandal", "Prime//2.0 Phantom", "Prime Classic", "Magepunk Vandal", "Magepunk Ghost", "Standard Vandal", "Standard Phantom", "Champions 2022 Phantom", "Champions 2023 Vandal",
+    "Sentinels of Light Vandal", "Gaia's Vengeance Phantom", "Gaia's Vengeance Vandal", "Neo Frontier Vandal", "RGX 11z Pro Vandal", "Ion Phantom"].map((en, i) => ({ u: "u" + i, en, fr: "" }));
+  cat.push({ u: "fr", en: "Prelude to Chaos Vandal", fr: "Prélude du chaos Vandal" });
+  const m = (f) => (A.matchSkin(f, cat) || { en: "—" }).en;
+  assert.deepStrictEqual(["prime.mp3", "prime phantom.mp3", "magepunk vandal 3.mp3", "defaut.mp3", "champions 2022.mp3", "champions 2023 .mp3", "sentinel of light vandal.mp3",
+    "gaia phantom.mp3", "neo frontiere.mp3", "rgx  vandal.mp3", "prelude du chaos.mp3", "xerofang.mp3"].map(m),
+    ["Prime Vandal", "Prime//2.0 Phantom", "Magepunk Vandal", "Standard Vandal", "Champions 2022 Phantom", "Champions 2023 Vandal", "Sentinels of Light Vandal",
+     "Gaia's Vengeance Phantom", "Neo Frontier Vandal", "RGX 11z Pro Vandal", "Prelude to Chaos Vandal", "—"]);
 }
 
 // ------------------------------------------------------------------ régression sur de vrais clips (PC de L1NOR seulement)
